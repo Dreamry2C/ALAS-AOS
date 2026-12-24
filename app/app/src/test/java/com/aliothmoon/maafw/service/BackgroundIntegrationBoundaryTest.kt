@@ -57,7 +57,20 @@ class BackgroundIntegrationBoundaryTest {
         assertTrue(screen.contains("AlasWebViewHolder.unregister(it)"))
         assertFalse(screen.contains("pauseAll()"))
         assertFalse(screen.contains("pauseTimers()"))
-        assertTrue(screen.contains("MaaButton("))
+    }
+
+    @Test
+    fun `WebUI waits for service readiness and keeps an explicit retry`() {
+        val screen = source("ui/alas/AlasScreen.kt")
+        val factory = screen.substringAfter("factory = { ctx ->").substringBefore("update = { view ->")
+        assertFalse(factory.contains("loadUrl("))
+        assertTrue(screen.contains("webView.takeIf { prootState.phase == ProotPhase.RUNNING }"))
+        assertTrue(screen.contains("readyWebView?.loadUrl(ALAS_WEBUI_URL)"))
+        assertTrue(screen.contains("if (readyWebView == null) prootHost.ensureStarted()"))
+        assertTrue(screen.contains("else readyWebView.loadUrl(ALAS_WEBUI_URL)"))
+        val checklist = source("ui/alas/StartupChecklist.kt")
+        assertTrue(checklist.contains("MaaButton(onClick = onRetry"))
+        assertTrue(checklist.contains("R.string.alas_webui_retry"))
     }
 
     @Test

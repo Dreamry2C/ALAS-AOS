@@ -16,14 +16,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import com.aliothmoon.maafw.ui.components.MaaButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -202,12 +198,12 @@ fun AlasScreen(
         }
     }
 
-    // 内置环境转 RUNNING（首启/热更新/崩溃重拉完成）时自动重载，不用用户点重试
-    LaunchedEffect(prootState.phase) {
-        if (prootState.phase == ProotPhase.RUNNING) {
-            loadFailed = false
-            webView?.loadUrl(ALAS_WEBUI_URL)
-        }
+    // ProotHost checks both endpoints before RUNNING. An earlier request would leave
+    // a connection error visible for one frame when the last startup step completes.
+    val readyWebView = webView.takeIf { prootState.phase == ProotPhase.RUNNING }
+    LaunchedEffect(readyWebView) {
+        loadFailed = false
+        readyWebView?.loadUrl(ALAS_WEBUI_URL)
     }
 
     LaunchedEffect(active, webView) {
@@ -281,7 +277,6 @@ fun AlasScreen(
                     webView = this
                     AlasWebViewHolder.register(this)
                     AlasWebViewHolder.setActive(this, active)
-                    loadUrl(ALAS_WEBUI_URL)
                 }
             },
             update = { view ->
@@ -326,44 +321,16 @@ fun AlasScreen(
                     prootState.phase == ProotPhase.FAILED ->
                         stringResource(R.string.proot_phase_failed, prootState.detail)
 
-                    loadFailed && (prootState.phase == ProotPhase.IDLE ||
-                        prootState.phase == ProotPhase.RUNNING) ->
+                    loadFailed && readyWebView != null ->
                         stringResource(R.string.alas_webui_not_running)
 
                     else -> null
                 }
-                StartupChecklist(prootState)
-                Spacer(Modifier.height(MaaDesignTokens.Spacing.md))
-                if (failureText == null) {
-                    // 载入开屏：首次 loadUrl 撞上服务未起是必然事件，不给用户看错误脸
-                    Text(
-                        text = when (prootState.phase) {
-                            ProotPhase.PREPARING -> stringResource(R.string.proot_phase_preparing)
-                            ProotPhase.UPDATING -> stringResource(R.string.proot_phase_updating)
-                            ProotPhase.STARTING -> stringResource(R.string.proot_phase_starting)
-                            else -> stringResource(R.string.alas_webui_loading)
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                } else {
-                    Text(
-                        text = failureText,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Spacer(Modifier.height(MaaDesignTokens.Spacing.lg))
-                    MaaButton(
-                        onClick = {
-                            loadFailed = false
-                            if (prootState.phase == ProotPhase.FAILED || prootState.phase == ProotPhase.IDLE) {
-                                prootHost.ensureStarted()
-                            }
-                            webView?.loadUrl(ALAS_WEBUI_URL)
-                        },
-                    ) {
-                        Text(stringResource(R.string.alas_webui_retry))
-                    }
+                val avatar = rememberAlasAvatar(prootState.startup)
+                if (active) StartupChecklist(prootState, avatar, failureText) {
+                    loadFailed = false
+                    if (readyWebView == null) prootHost.ensureStarted()
+                    else readyWebView.loadUrl(ALAS_WEBUI_URL)
                 }
             }
         }
