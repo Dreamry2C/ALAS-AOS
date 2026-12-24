@@ -6,6 +6,8 @@ import com.aliothmoon.maafw.BuildConfig
 import com.aliothmoon.maafw.provision.RuntimeArchitecture
 import com.aliothmoon.maafw.MaaDispatchers
 import com.aliothmoon.maafw.constant.AppPaths
+import com.aliothmoon.maafw.log.GuiOutMaintenanceResult
+import com.aliothmoon.maafw.log.LogFileMaintenance
 import com.aliothmoon.maafw.service.RunForegroundService
 import com.aliothmoon.maafw.settings.AppSettingsManager
 import com.aliothmoon.maafw.settings.LowPrecisionRecognition
@@ -78,6 +80,7 @@ class ProotHost(
     // Keep it under the existing session temp cleanup.
     private val prootShmDir: File get() = File(prootTmpDir, "shm")
     private val sessionLog: File get() = File(AppPaths.LOG_DIR, "proot/session.log")
+    private val guiOutLog: File get() = File(alasDir, "log/gui.out")
     private val nativeLibDir: String get() = app.applicationInfo.nativeLibraryDir
     private val runtimeAbi: String get() = RuntimeArchitecture.runtimeAbi(BuildConfig.RUNTIME_ABI,
         RuntimeArchitecture.deviceAbi(File("/system/bin/app_process64"), Build.SUPPORTED_ABIS.toList()),
@@ -539,6 +542,45 @@ class ProotHost(
             }
         }.onFailure { Timber.w(it, "cleanup git locks failed") }
         truncateSessionLogIfStale()
+        maintainGuiOutLog()
+    }
+
+    /**
+     * gui.out 维护：开启自动清理且 mtime 超 7 天时删除；超体积上限时无论是否开启自动清理都截尾保留尾部，
+     * 防止 uvicorn / 异常堆栈无限膨胀。
+     */
+    private suspend fun maintainGuiOutLog() {
+        val loaded = withTimeoutOrNull(SETTINGS_LOADED_WAIT_MS) {
+            settings.loaded.first { it }
+            true
+        } ?: false
+        val autoClean = loaded && settings.autoCleanLogs.value
+        val file = guiOutLog
+        val originalSize = file.length()
+        val ts = synchronized(sessionLogLock) { phaseTs.format(java.util.Date()) }
+        val marker = "[host] $ts TRUNCATED gui.out 超过 " +
+            "${LogFileMaintenance.DEFAULT_GUI_OUT_MAX_BYTES / 1024 / 1024}MB，仅保留尾部 " +
+            "${LogFileMaintenance.DEFAULT_GUI_OUT_KEEP_BYTES / 1024 / 1024}MB\n"
+        runCatching {
+            when (
+                LogFileMaintenance.maintainGuiOut(
+                    file = file,
+                    nowMs = System.currentTimeMillis(),
+                    autoCleanLogs = autoClean,
+                    markerLine = marker,
+                )
+            ) {
+                GuiOutMaintenanceResult.DELETED_STALE ->
+                    Timber.w("gui.out 已过期，启动前已删除（原 %dKB）", originalSize / 1024)
+                GuiOutMaintenanceResult.TRUNCATED_SIZE ->
+                    Timber.w(
+                        "gui.out 超过 %dMB，已截尾（原 %dKB）",
+                        LogFileMaintenance.DEFAULT_GUI_OUT_MAX_BYTES / 1024 / 1024,
+                        originalSize / 1024,
+                    )
+                GuiOutMaintenanceResult.UNCHANGED -> Unit
+            }
+        }.onFailure { Timber.w(it, "gui.out 维护失败") }
     }
 
     /**

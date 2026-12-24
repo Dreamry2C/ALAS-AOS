@@ -29,7 +29,37 @@ _gui_started_at = None
 _GUI_BACKOFF_INIT = 5.0
 _GUI_BACKOFF_MAX = 60.0
 _GUI_HEALTHY_UPTIME = 300.0
+_GUI_OUT_MAX_BYTES = 2 * 1024 * 1024
+_GUI_OUT_KEEP_BYTES = 1 * 1024 * 1024
 _closing = threading.Event()
+
+
+def _trim_gui_out(path, max_bytes=_GUI_OUT_MAX_BYTES, keep_bytes=_GUI_OUT_KEEP_BYTES):
+    """Keep gui.out bounded on GUI respawns during long-running sessions."""
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        return False
+    if size <= max_bytes or keep_bytes <= 0:
+        return False
+    try:
+        with open(path, 'r+b') as stream:
+            read_len = min(keep_bytes, size)
+            stream.seek(size - read_len)
+            tail = stream.read(read_len)
+            newline = tail.find(b'\n')
+            body = tail[newline + 1:] if 0 <= newline < len(tail) - 1 else tail
+            marker = (
+                f'[wrapper] truncated gui.out from {size // 1024}KB '
+                f'to tail {keep_bytes // 1024}KB\n'
+            ).encode('utf-8')
+            stream.seek(0)
+            stream.truncate(0)
+            stream.write(marker)
+            stream.write(body)
+        return True
+    except OSError:
+        return False
 
 def _gui_alive():
     return _gui is not None and _gui.poll() is None
@@ -40,7 +70,9 @@ def _start_gui_once():
     uvicorn 输出追加到 ./log/gui.out（gui.py 自身的 ALAS 日志另走 {date}_gui.txt）。"""
     global _gui, _gui_started_at
     os.makedirs(LOG_DIR, exist_ok=True)
-    out = open(os.path.join(LOG_DIR, 'gui.out'), 'ab')
+    gui_out_path = os.path.join(LOG_DIR, 'gui.out')
+    _trim_gui_out(gui_out_path)
+    out = open(gui_out_path, 'ab')
     _gui = subprocess.Popen(
         [sys.executable, os.path.join(BASE_DIR, 'alasaos_gui.py')],
         cwd=BASE_DIR,

@@ -49,7 +49,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -124,25 +123,6 @@ private enum class TopDestination(
 
 /** M3 NavigationBar 固定 80dp 且 padding 不可调，底栏自建成这个高度 */
 private val BottomBarHeight = 56.dp
-
-/**
- * 二级页面盖在主 tab 之上时这层的输入处理
- *
- * 主 tab 那层还活着只是被盖住，不截断命中测试就能隔着二级页横滑切页、点到底栏；
- * 截断之后根部那层空白失焦也够不着了，两者必须成对出现
- */
-@Composable
-private fun Modifier.subPageOverlayInput(): Modifier = this
-    .pointerInput(Unit) {
-        awaitPointerEventScope {
-            // Main pass 排在子节点之后，二级页自己的手势先走，这里只收剩下的
-            while (true) {
-                awaitPointerEvent().changes.forEach { it.consume() }
-            }
-        }
-    }
-    // 排在截断内侧，先于它拿到 Press
-    .clearFocusOnBlankTap()
 
 /** Route：收集 state、承载两个主 tab 与二级页面的 NavHost；VM 为 Activity 作用域 */
 @Composable
@@ -410,11 +390,12 @@ fun AppRoot(
 
         // 二级页面自成一层：留在 Scaffold 体内会被底栏从高度里扣掉一截，盖不住它；
         // inset 也随之归各页自己吃
-        // imePadding 排在指针修饰符之后，命中区仍是整屏，只有内容被压
+        // clearFocusOnBlankTap 已让整层参与命中测试，挡住底下的 pager 和底栏。
+        // 不要在 Main pass 消费所有 MOVE，否则 AndroidView 里的慢拖会被取消。
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (onSubPage) Modifier.subPageOverlayInput() else Modifier)
+                .then(if (onSubPage) Modifier.clearFocusOnBlankTap() else Modifier)
                 .imePadding(),
         ) {
             NavHost(

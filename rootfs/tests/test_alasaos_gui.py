@@ -219,6 +219,41 @@ class GuiBootstrapTests(unittest.TestCase):
             finally:
                 os.chdir(old_cwd)
 
+    def test_wrapper_trim_gui_out_truncates_on_utf8_line_boundary(self):
+        import importlib.util
+        import types
+
+        saved_fcntl = sys.modules.get('fcntl')
+        if saved_fcntl is None:
+            sys.modules['fcntl'] = types.ModuleType('fcntl')
+        try:
+            spec = importlib.util.spec_from_file_location(
+                'wrapper_trim_test', ROOT / 'rootfs/overlays/wrapper.py')
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+        finally:
+            if saved_fcntl is None:
+                sys.modules.pop('fcntl', None)
+            else:
+                sys.modules['fcntl'] = saved_fcntl
+
+        base = ROOT / '.tmp/gui-bootstrap-tests'
+        base.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=base) as tmp:
+            p = Path(tmp) / 'gui.out'
+            line = 'INFO 中文日志行 0123456789abcdef\n'
+            p.write_text(line * 400, encoding='utf-8')
+            # Under limit -> unchanged
+            self.assertFalse(mod._trim_gui_out(str(p), max_bytes=1024 * 1024, keep_bytes=512 * 1024))
+            # Over limit -> truncated to tail aligned on newline with valid UTF-8
+            self.assertTrue(mod._trim_gui_out(str(p), max_bytes=4096, keep_bytes=1024))
+            text = p.read_text(encoding='utf-8')
+            lines = text.splitlines()
+            self.assertTrue(lines[0].startswith('[wrapper] truncated gui.out'))
+            self.assertEqual(lines[1], line.strip())
+            self.assertEqual(lines[-1], line.strip())
+            self.assertLessEqual(p.stat().st_size, 1024 + len(lines[0].encode('utf-8')) + 1)
+
 
 if __name__ == '__main__':
     unittest.main()
