@@ -167,7 +167,7 @@ class HostState(
             }
             Timber.i("Environment started, displayId=%s", displayId)
             _snapshot.update { it.copy(vdDisplayId = displayId) }
-            RunForegroundService.start(context)
+            if (settings.runtimeGuardNotification.value) RunForegroundService.start(context)
         }
         // 建完屏（或本来就有屏）顺手刷一次桥态，UI 不必干等下个探测周期
         probeBridgeNow()

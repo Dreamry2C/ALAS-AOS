@@ -19,12 +19,17 @@ import com.aliothmoon.maafw.overlay.OverlayController
 import com.aliothmoon.maafw.overlay.screensaver.ScreenSaverOverlayManager
 import com.aliothmoon.maafw.privileged.PermissionManager
 import com.aliothmoon.maafw.privileged.RemoteServiceManager
+import com.aliothmoon.maafw.constant.DefaultDisplayConfig
 import com.aliothmoon.maafw.proot.AlasRunController
+import com.aliothmoon.maafw.proot.ProotHost
 import com.aliothmoon.maafw.service.HostState
+import com.aliothmoon.maafw.service.RunForegroundService
 import com.aliothmoon.maafw.settings.AppSettingsManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,6 +89,14 @@ class MaaFwApp : Application() {
         koin.get<AlasRunController>().start()
         koin.get<OverlayController>().setup()
         koin.get<ScreenSaverOverlayManager>().setup()
+        koin.get<CoroutineScope>(named<AppCoroutineScope>()).launch {
+            settings.runtimeGuardNotification.drop(1).distinctUntilChanged().collect { enabled ->
+                if (!enabled) return@collect
+                val hostActive = koin.get<HostState>().snapshot.value.vdDisplayId != DefaultDisplayConfig.DISPLAY_NONE
+                val prootActive = koin.get<ProotHost>().state.value.sessionActive
+                if (hostActive || prootActive) RunForegroundService.start(this@MaaFwApp)
+            }
+        }
         startupReady.complete(Unit)
     }
 }

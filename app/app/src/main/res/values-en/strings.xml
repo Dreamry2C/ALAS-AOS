@@ -776,4 +776,6 @@
     <string name="app_update_error_download_generic">Download failed. Retry or open in browser.</string>
     <string name="app_update_install_failed">Could not open the system package installer. Check unknown-app install permission</string>
     <string name="app_update_open_browser_failed">Could not open browser</string>
+    <string name="settings_runtime_guard_notification">AOS runtime guard notification</string>
+    <string name="settings_runtime_guard_notification_hint">Uses an ongoing foreground service notification to protect the virtual display and ALAS runtime from background reclamation. Turning this off hides the notification, but the system may kill background runs more easily.</string>
 </resources>

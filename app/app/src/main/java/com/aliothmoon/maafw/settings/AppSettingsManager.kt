@@ -117,6 +117,9 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
     private val _appUpdatePromptEnabled = MutableStateFlow(defaults.appUpdatePromptEnabled.toBoolean())
     override val appUpdatePromptEnabled: StateFlow<Boolean> = _appUpdatePromptEnabled.asStateFlow()
 
+    private val _runtimeGuardNotification = MutableStateFlow(defaults.runtimeGuardNotification.toBoolean())
+    override val runtimeGuardNotification: StateFlow<Boolean> = _runtimeGuardNotification.asStateFlow()
+
     init {
         // 一处 collect 铺开到各字段，而不是每个字段各起一条 stateIn：
         // 那样 loaded 置位与各字段拿到首值是两件并发的事，早读的人仍可能读到默认值
@@ -144,6 +147,7 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
                 _rootfsUseMirror.value = s.rootfsUseMirror.toBoolean()
                 _rootfsMirrors.value = parseMirrors(s.rootfsMirrors)
                 _appUpdatePromptEnabled.value = s.appUpdatePromptEnabled.toBoolean()
+                _runtimeGuardNotification.value = s.runtimeGuardNotification.toBoolean()
                 // 必须是最后一行：置位即宣告上面全部就位
                 _loaded.value = true
             }
@@ -214,6 +218,11 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
     override suspend fun setAppUpdatePromptEnabled(enabled: Boolean): Unit = with(AppSettingsSchema) {
         context.dataStore.edit { it[appUpdatePromptEnabled] = enabled.toString() }
         _appUpdatePromptEnabled.value = enabled
+    }
+
+    override suspend fun setRuntimeGuardNotification(enabled: Boolean): Unit = with(AppSettingsSchema) {
+        context.dataStore.edit { it[runtimeGuardNotification] = enabled.toString() }
+        _runtimeGuardNotification.value = enabled
     }
 
     override suspend fun setRunMode(mode: RunMode): Unit = with(AppSettingsSchema) {

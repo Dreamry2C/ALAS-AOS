@@ -198,7 +198,7 @@ class ProotHost(
             return@withLock
         }
         session = proc
-        RunForegroundService.start(app)
+        if (settings.runtimeGuardNotification.value) RunForegroundService.start(app)
         supervise(proc)
 
         beginStep(StartupStep.SERVICES, ProotPhase.STARTING, "等待控制服务与 WebUI 就绪")

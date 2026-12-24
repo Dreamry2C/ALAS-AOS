@@ -46,6 +46,8 @@ class SettingsViewModel(
         state.copy(updateBranch = branch)
     }.combine(appSettings.appUpdatePromptEnabled) { state, enabled ->
         state.copy(appUpdatePromptEnabled = enabled)
+    }.combine(appSettings.runtimeGuardNotification) { state, enabled ->
+        state.copy(runtimeGuardNotification = enabled)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -89,6 +91,10 @@ class SettingsViewModel(
 
             is SettingsIntent.SetAppUpdatePromptEnabled -> viewModelScope.launch {
                 appSettings.setAppUpdatePromptEnabled(intent.enabled)
+            }
+
+            is SettingsIntent.SetRuntimeGuardNotification -> viewModelScope.launch {
+                appSettings.setRuntimeGuardNotification(intent.enabled)
             }
         }
     }

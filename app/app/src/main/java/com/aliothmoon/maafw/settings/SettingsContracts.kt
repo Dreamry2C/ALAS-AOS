@@ -23,6 +23,7 @@ data class SettingsUiState(
     val updateSource: String = "",
     val updateBranch: String = "master",
     val appUpdatePromptEnabled: Boolean = true,
+    val runtimeGuardNotification: Boolean = true,
 )
 
 sealed interface SettingsIntent {
@@ -49,4 +50,6 @@ sealed interface SettingsIntent {
     data class SetUpdateBranch(val branch: String) : SettingsIntent
 
     data class SetAppUpdatePromptEnabled(val enabled: Boolean) : SettingsIntent
+
+    data class SetRuntimeGuardNotification(val enabled: Boolean) : SettingsIntent
 }

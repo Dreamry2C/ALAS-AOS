@@ -146,5 +146,6 @@ class AppUpdateModelsTest {
     @Test
     fun `app update prompt is enabled by default`() {
         assertEquals("true", AppSettings().appUpdatePromptEnabled)
+        assertEquals("true", AppSettings().runtimeGuardNotification)
     }
 }

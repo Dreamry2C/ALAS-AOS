@@ -62,4 +62,7 @@ interface AppSettingsGateway {
     val appUpdatePromptEnabled: StateFlow<Boolean>
     suspend fun setAppUpdatePromptEnabled(enabled: Boolean)
 
+    val runtimeGuardNotification: StateFlow<Boolean>
+    suspend fun setRuntimeGuardNotification(enabled: Boolean)
+
 }

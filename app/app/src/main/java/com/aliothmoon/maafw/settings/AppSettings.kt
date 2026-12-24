@@ -93,4 +93,8 @@ data class AppSettings(
     @PrefKey(default = "true")
     val appUpdatePromptEnabled: String = "true",
 
+    /** 是否开启 AOS 运行环境守护前台服务通知；默认开启以降低后台被系统回收概率 */
+    @PrefKey(default = "true")
+    val runtimeGuardNotification: String = "true",
+
 )

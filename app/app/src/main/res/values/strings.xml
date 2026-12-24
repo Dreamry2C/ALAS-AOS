@@ -771,4 +771,6 @@
     <string name="app_update_error_download_generic">下载失败，请重试或前往浏览器下载。</string>
     <string name="app_update_install_failed">无法拉起系统安装器，请检查安装未知应用权限</string>
     <string name="app_update_open_browser_failed">无法打开浏览器</string>
+    <string name="settings_runtime_guard_notification">AOS 运行环境守护通知</string>
+    <string name="settings_runtime_guard_notification_hint">通过常驻前台服务通知守护虚拟屏与 ALAS 运行环境，降低后台被系统回收的概率。关闭后不再显示该通知，但后台挂机时更容易被系统清理。</string>
 </resources>

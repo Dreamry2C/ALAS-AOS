@@ -426,6 +426,20 @@ private fun OtherCard(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit
         Text(stringResource(R.string.settings_alas_error_notifications_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        MaaLabeledControlRow(
+            label = stringResource(R.string.settings_runtime_guard_notification),
+            trailing = {
+                MaaSwitch(
+                    checked = state.runtimeGuardNotification,
+                    onCheckedChange = { onIntent(SettingsIntent.SetRuntimeGuardNotification(it)) },
+                )
+            },
+        )
+        Text(
+            stringResource(R.string.settings_runtime_guard_notification_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
     }
 }

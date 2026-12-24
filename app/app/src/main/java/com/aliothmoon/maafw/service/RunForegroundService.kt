@@ -139,18 +139,25 @@ class RunForegroundService : Service() {
     }
 
     private suspend fun observeSnapshot() {
-        combine(hostState.snapshot, prootHost.state, ::Pair).collectLatest { (snapshot, proot) ->
-            if (isTerminal(snapshot, proot)) {
-                stopNow()
-                return@collectLatest
+        combine(hostState.snapshot, prootHost.state, settings.runtimeGuardNotification, ::Triple)
+            .collectLatest { (snapshot, proot, guardEnabled) ->
+                if (isTerminal(snapshot, proot, guardEnabled)) {
+                    stopNow()
+                    return@collectLatest
+                }
+                notify(buildNotification(snapshot, proot))
             }
-            notify(buildNotification(snapshot, proot))
-        }
     }
 
-    /** 终态：虚拟屏撤了且 proot 会话也不在活跃阶段，保活没有存在意义 */
-    private fun isTerminal(snapshot: HostSnapshot, proot: ProotSnapshot): Boolean =
-        !bootStarting && snapshot.vdDisplayId == DefaultDisplayConfig.DISPLAY_NONE && !proot.sessionActive
+    /** 终态：关闭守护通知，或虚拟屏撤了且 proot 会话也不在活跃阶段，保活不再驻留 */
+    private fun isTerminal(
+        snapshot: HostSnapshot,
+        proot: ProotSnapshot,
+        guardEnabled: Boolean = settings.runtimeGuardNotification.value,
+    ): Boolean = !bootStarting && (
+        !guardEnabled ||
+            (snapshot.vdDisplayId == DefaultDisplayConfig.DISPLAY_NONE && !proot.sessionActive)
+        )
 
     private fun stopNow() {
         stopForeground(STOP_FOREGROUND_REMOVE)
