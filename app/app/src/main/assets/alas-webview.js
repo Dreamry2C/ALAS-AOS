@@ -78,6 +78,36 @@
   window.visualViewport?.addEventListener('scroll', resize);
 
   const legacyForms = !window.CSS?.supports('selector(:has(form))');
+  // Old tablet WebViews first place the native select popup at the window origin
+  // and then animate it to the field. Keep phone, multi-select and listbox UI native.
+  if (legacyForms && Math.min(screen.width, screen.height) >= 600) {
+    const isDropdown = el => el instanceof HTMLSelectElement &&
+      !el.multiple && el.size <= 1 && !el.matches(':disabled') && el.options.length > 0;
+    document.addEventListener('mousedown', event => {
+      if (event.button === 0 && isDropdown(event.target)) event.preventDefault();
+    }, true);
+    document.addEventListener('click', event => {
+      const select = event.target;
+      if (!event.isTrusted || !isDropdown(select)) return;
+      event.preventDefault();
+      const options = Array.from(select.options);
+      const answer = window.prompt('alasaos-select', JSON.stringify({
+        title: select.labels?.[0]?.textContent.trim() || select.getAttribute('aria-label') || '',
+        selected: select.selectedIndex,
+        items: options.map(option => ({
+          label: option.label,
+          disabled: option.matches(':disabled') || option.hidden,
+        })),
+      }));
+      if (answer === null || !select.isConnected) return;
+      const index = Number(answer);
+      if (!options[index] || options[index] !== select.options[index] ||
+          index === select.selectedIndex || options[index].matches(':disabled')) return;
+      select.selectedIndex = index;
+      select.dispatchEvent(new Event('input', { bubbles: true }));
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }, true);
+  }
   const syncLegacyForm = () => {
     if (!legacyForms || !document.body.classList.contains('alasaos-manage')) return;
     const panel = document.getElementById('input-container');

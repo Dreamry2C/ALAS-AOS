@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 private class PendingFiles {
     var chooser: ValueCallback<Array<Uri>>? = null
     var download: AlasConfigDownload? = null
+    var selectDialog: android.app.AlertDialog? = null
 }
 
 @Composable
@@ -51,6 +52,7 @@ internal fun rememberAlasFileTransfer(onDelete: (WebView, String) -> Unit): WebC
     }
     DisposableEffect(pending) {
         onDispose {
+            pending.selectDialog?.dismiss()
             pending.chooser?.onReceiveValue(null)
             pending.chooser = null
             pending.download = null
@@ -75,6 +77,18 @@ internal fun rememberAlasFileTransfer(onDelete: (WebView, String) -> Unit): WebC
             }
 
             override fun onJsPrompt(view: WebView, url: String?, text: String?, defaultValue: String?, result: JsPromptResult): Boolean {
+                if (text == "alasaos-select") {
+                    if (pending.selectDialog != null || !AlasConfigDownload.isAlasOrigin(url) ||
+                        !AlasConfigDownload.isAlasOrigin(view.url)
+                    ) {
+                        result.cancel()
+                        return true
+                    }
+                    pending.selectDialog = showLegacySelectDialog(view, defaultValue, result) {
+                        pending.selectDialog = null
+                    }
+                    return true
+                }
                 if (text?.startsWith("alasaos-delete:") == true) {
                     result.cancel()
                     if (AlasConfigDownload.isAlasOrigin(url) && AlasConfigDownload.isAlasOrigin(view.url)) {
