@@ -9,12 +9,14 @@
 #
 # 步骤：
 #   1) python -m module.config.config_updater  → menu/args/config_generated/i18n/template
-#   2) args.json: Alas.Emulator.{ScreenshotMethod,ControlMethod}.option 补 'alasaos'
-#   3) module/config/i18n/zh-CN.json: 同上两节点补 "alasaos" 显示名
+#   2) args.json: Alas.Emulator.Serial 默认值设 'alasaos'，
+#      ScreenshotMethod / ControlMethod 仅保留 'alasaos' 并设为默认
+#   3) config/template.json: 同上三项默认值设 'alasaos'
+#   4) module/config/i18n/*.json: 更新 Serial/ScreenshotMethod/ControlMethod 文案与显示名，
+#      清空 ScreenshotDedithering.help（「在手机上运行时开启」提示不再适用）
 #
-# 全部幂等。协议：成功 exit 0；生成链失败 exit 1（App 降级为警告，不阻塞启动）。
-# 注意：args.json / zh-CN.json 被本脚本改写后工作区是脏的，但热更新走
-# git reset --hard，不Care本地改动。
+# 本脚本可重复执行不会产生重复项；生成失败时返回 1，App 会记警告并继续启动。
+# 改写后的配置和多语言文件会被下次热更新（git reset --hard）覆盖，每次启动都会重新应用。
 # =============================================================================
 import json
 import os
@@ -23,15 +25,40 @@ import sys
 import time
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # seeds/ 的上级 = /opt/alas
-ARGS_JSON = os.path.join(BASE, 'module', 'config', 'argument', 'args.json')
-I18N_ZH = os.path.join(BASE, 'module', 'config', 'i18n', 'zh-CN.json')
 
 ALASAOS_OPTION_ARGS = [
     ('Alas', 'Emulator', 'ScreenshotMethod'),
     ('Alas', 'Emulator', 'ControlMethod'),
 ]
-ALASAOS_DISPLAY = 'ALAS-AOS 桥'
+ALASAOS_VALUE = 'alasaos'
 GENERATE_TIMEOUT_SEC = 600
+
+I18N_OVERRIDES = {
+    'zh-CN': {
+        'display': 'ALAS-AOS 桥',
+        'serial_help': 'ALAS-AOS 环境下默认填写 "alasaos"，用于连接 AOS 桥接服务。一般无需修改；若清空内容将自动恢复为 "alasaos"。',
+        'screenshot_help': 'ALAS-AOS 环境下仅支持通过「ALAS-AOS 桥」直接获取游戏画面，其他桌面端/ADB 截图方案不可用。',
+        'control_help': 'ALAS-AOS 环境下仅支持通过「ALAS-AOS 桥」注入触控操作，其他桌面端/ADB 控制方案不可用。',
+    },
+    'zh-TW': {
+        'display': 'ALAS-AOS 橋',
+        'serial_help': 'ALAS-AOS 環境下預設填寫 "alasaos"，用於連接 AOS 橋接服務。一般無需修改；若清空內容將自動恢復為 "alasaos"。',
+        'screenshot_help': 'ALAS-AOS 環境下僅支援透過「ALAS-AOS 橋」直接擷取遊戲畫面，其他桌面端/ADB 截圖方案不可用。',
+        'control_help': 'ALAS-AOS 環境下僅支援透過「ALAS-AOS 橋」注入觸控操作，其他桌面端/ADB 控制方案不可用。',
+    },
+    'en-US': {
+        'display': 'ALAS-AOS Bridge',
+        'serial_help': 'Defaults to "alasaos" on ALAS-AOS to connect through the AOS bridge. Usually no change is needed; clearing the field automatically restores "alasaos".',
+        'screenshot_help': 'On ALAS-AOS, only "ALAS-AOS Bridge" is supported for capturing game frames; desktop and ADB screenshot methods are unavailable.',
+        'control_help': 'On ALAS-AOS, only "ALAS-AOS Bridge" is supported for touch input; desktop and ADB control methods are unavailable.',
+    },
+    'ja-JP': {
+        'display': 'ALAS-AOS Bridge',
+        'serial_help': 'ALAS-AOS 環境ではデフォルトで "alasaos" が設定され、AOS ブリッジ経由で接続します。通常は変更不要です。空欄にすると自動的に "alasaos" に戻ります。',
+        'screenshot_help': 'ALAS-AOS 環境では「ALAS-AOS Bridge」のみ利用可能です。PC・ADB 向けのスクリーンショット方式は使用できません。',
+        'control_help': 'ALAS-AOS 環境では「ALAS-AOS Bridge」のみ利用可能です。PC・ADB 向けの操作方式は使用できません。',
+    },
+}
 
 
 def _load_json(path):
@@ -43,6 +70,104 @@ def _dump_json(path, data):
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
         f.write('\n')
+
+
+def patch_emulator_metadata(base_dir):
+    args_path = os.path.join(base_dir, 'module', 'config', 'argument', 'args.json')
+    template_path = os.path.join(base_dir, 'config', 'template.json')
+    i18n_dir = os.path.join(base_dir, 'module', 'config', 'i18n')
+
+    # 1) args.json: Serial 默认 'alasaos'，截图/控制方案仅保留 'alasaos' 并设为默认
+    args = _load_json(args_path)
+    patched = []
+    emu = args.get('Alas', {}).get('Emulator')
+    if isinstance(emu, dict):
+        serial_node = emu.get('Serial')
+        if isinstance(serial_node, dict) and serial_node.get('value') != ALASAOS_VALUE:
+            serial_node['value'] = ALASAOS_VALUE
+            patched.append('Alas.Emulator.Serial')
+        for task, group, arg in ALASAOS_OPTION_ARGS:
+            node = args.get(task, {}).get(group, {}).get(arg)
+            if not isinstance(node, dict):
+                print(f'regen_args: WARN {task}.{group}.{arg} missing in args.json', flush=True)
+                continue
+            changed = False
+            if node.get('option') != [ALASAOS_VALUE]:
+                node['option'] = [ALASAOS_VALUE]
+                changed = True
+            if node.get('value') != ALASAOS_VALUE:
+                node['value'] = ALASAOS_VALUE
+                changed = True
+            if changed:
+                patched.append(f'{task}.{group}.{arg}')
+    else:
+        print('regen_args: WARN Alas.Emulator missing in args.json', flush=True)
+    if patched:
+        _dump_json(args_path, args)
+
+    # 2) config/template.json（若存在）：同步默认值到新建配置模板
+    template_patched = False
+    if os.path.isfile(template_path):
+        try:
+            tmpl = _load_json(template_path)
+            tmpl_emu = tmpl.get('Alas', {}).get('Emulator')
+            if isinstance(tmpl_emu, dict):
+                for key in ('Serial', 'ScreenshotMethod', 'ControlMethod'):
+                    if tmpl_emu.get(key) != ALASAOS_VALUE:
+                        tmpl_emu[key] = ALASAOS_VALUE
+                        template_patched = True
+                if template_patched:
+                    _dump_json(template_path, tmpl)
+        except OSError as e:
+            print(f'regen_args: WARN template patch skipped: {e}', flush=True)
+
+    # 3) module/config/i18n/*.json：更新显示名、AOS 专属说明并清空去抖提示
+    i18n_patched = []
+    if os.path.isdir(i18n_dir):
+        for fname in sorted(os.listdir(i18n_dir)):
+            if not fname.endswith('.json'):
+                continue
+            locale = fname[:-5]
+            texts = I18N_OVERRIDES.get(locale, I18N_OVERRIDES['en-US'])
+            fpath = os.path.join(i18n_dir, fname)
+            try:
+                data = _load_json(fpath)
+                emu_i18n = data.get('Emulator')
+                if not isinstance(emu_i18n, dict):
+                    continue
+                changed = False
+
+                serial_i18n = emu_i18n.get('Serial')
+                if isinstance(serial_i18n, dict) and serial_i18n.get('help') != texts['serial_help']:
+                    serial_i18n['help'] = texts['serial_help']
+                    changed = True
+
+                for arg, help_key in (
+                    ('ScreenshotMethod', 'screenshot_help'),
+                    ('ControlMethod', 'control_help'),
+                ):
+                    node = emu_i18n.get(arg)
+                    if not isinstance(node, dict):
+                        continue
+                    if node.get(ALASAOS_VALUE) != texts['display']:
+                        node[ALASAOS_VALUE] = texts['display']
+                        changed = True
+                    if node.get('help') != texts[help_key]:
+                        node['help'] = texts[help_key]
+                        changed = True
+
+                dedither_i18n = emu_i18n.get('ScreenshotDedithering')
+                if isinstance(dedither_i18n, dict) and dedither_i18n.get('help') != '':
+                    dedither_i18n['help'] = ''
+                    changed = True
+
+                if changed:
+                    _dump_json(fpath, data)
+                    i18n_patched.append(locale)
+            except OSError as e:
+                print(f'regen_args: WARN i18n patch skipped for {fname}: {e}', flush=True)
+
+    return patched, template_patched, i18n_patched
 
 
 def main():
@@ -65,39 +190,12 @@ def main():
     for line in out.strip().splitlines()[-3:]:
         print(f'regen_args| {line}', flush=True)
 
-    # 2) args.json 补 alasaos 选项
-    args = _load_json(ARGS_JSON)
-    patched = []
-    for task, group, arg in ALASAOS_OPTION_ARGS:
-        node = args.get(task, {}).get(group, {}).get(arg)
-        if not isinstance(node, dict):
-            print(f'regen_args: WARN {task}.{group}.{arg} missing in args.json', flush=True)
-            continue
-        opts = node.get('option')
-        if isinstance(opts, list) and 'alasaos' not in opts:
-            opts.append('alasaos')
-            patched.append(f'{task}.{group}.{arg}')
-    if patched:
-        _dump_json(ARGS_JSON, args)
-
-    # 3) zh-CN.json 补显示名（生成链已重写过 i18n，补在其后；
-    #    generate_i18n 会为未知选项留下 `"alasaos": "alasaos"` 占位——不等于显示名时也升级）
-    #    注意 i18n 顶层是**组名**（无任务层）：zh['Emulator']['ScreenshotMethod']['alasaos']
-    i18n_patched = False
-    try:
-        zh = _load_json(I18N_ZH)
-        for task, group, arg in ALASAOS_OPTION_ARGS:
-            node = zh.get(group, {}).get(arg)
-            if isinstance(node, dict) and node.get('alasaos') != ALASAOS_DISPLAY:
-                node['alasaos'] = ALASAOS_DISPLAY
-                i18n_patched = True
-        if i18n_patched:
-            _dump_json(I18N_ZH, zh)
-    except OSError as e:
-        print(f'regen_args: WARN i18n patch skipped: {e}', flush=True)
+    patched, template_patched, i18n_patched = patch_emulator_metadata(BASE)
 
     print(f'regen_args: done in {time.time() - t0:.1f}s '
-          f'options_patched={patched or "already"} i18n_patched={i18n_patched}', flush=True)
+          f'options_patched={patched or "already"} '
+          f'template_patched={template_patched} '
+          f'i18n_patched={i18n_patched or "already"}', flush=True)
     return 0
 
 

@@ -26,8 +26,33 @@ def normalize_config_target(config_name, mod_name='alas'):
     return config_name, mod_name
 
 
+def normalize_emulator_config(data, *, coerce_methods=False):
+    """Keep AOS Emulator.Serial non-empty and optionally coerce bridge methods."""
+    if not isinstance(data, dict):
+        return data
+    alas = data.get('Alas')
+    if not isinstance(alas, dict):
+        return data
+    emu = alas.get('Emulator')
+    if not isinstance(emu, dict):
+        return data
+    serial = emu.get('Serial')
+    if serial is None or not str(serial).strip():
+        emu['Serial'] = 'alasaos'
+    if coerce_methods:
+        if emu.get('ScreenshotMethod') != 'alasaos':
+            emu['ScreenshotMethod'] = 'alasaos'
+        if emu.get('ControlMethod') != 'alasaos':
+            emu['ControlMethod'] = 'alasaos'
+    return data
+
+
 def install_config_writer():
     from module.config.config_updater import ConfigUpdater
+
+    if getattr(ConfigUpdater, '_alasaos_config_hooks', False):
+        return
+    ConfigUpdater._alasaos_config_hooks = True
 
     original_write = ConfigUpdater.write_file
 
@@ -39,9 +64,29 @@ def install_config_writer():
             # An invalid filename must not silently overwrite another instance.
             if Path(filepath_config(name, mod)).exists():
                 raise ValueError('Configuration already exists')
+        normalize_emulator_config(data, coerce_methods=False)
         return original_write(name, data, mod)
 
     ConfigUpdater.write_file = staticmethod(write)
+
+    original_update = ConfigUpdater.config_update
+
+    @functools.wraps(original_update)
+    def config_update(self, old, is_template=False):
+        new = original_update(self, old, is_template=is_template)
+        return normalize_emulator_config(new, coerce_methods=True)
+
+    ConfigUpdater.config_update = config_update
+
+    original_callback = ConfigUpdater.save_callback
+
+    @functools.wraps(original_callback)
+    def save_callback(self, key, value):
+        yield from original_callback(self, key, value)
+        if key == 'Alas.Emulator.Serial' and not str(value or '').strip():
+            yield 'Alas.Emulator.Serial', 'alasaos'
+
+    ConfigUpdater.save_callback = save_callback
 
 
 def install_config_import():

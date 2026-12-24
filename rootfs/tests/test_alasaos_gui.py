@@ -219,6 +219,81 @@ class GuiBootstrapTests(unittest.TestCase):
             finally:
                 os.chdir(old_cwd)
 
+    def test_config_updater_hooks_restore_empty_serial_and_coerce_methods(self):
+        import importlib.util
+        import types
+
+        written = []
+        fake_cu_mod = types.ModuleType('module.config.config_updater')
+
+        class FakeConfigUpdater:
+            @staticmethod
+            def write_file(config_name, data, mod_name='alas'):
+                written.append((config_name, data, mod_name))
+
+            def config_update(self, old, is_template=False):
+                return old
+
+            def save_callback(self, key, value):
+                if False:
+                    yield None
+
+        fake_cu_mod.ConfigUpdater = FakeConfigUpdater
+        fake_pkg = types.ModuleType('module')
+        fake_cfg_pkg = types.ModuleType('module.config')
+        saved_modules = {
+            k: sys.modules.get(k)
+            for k in ('module', 'module.config', 'module.config.config_updater')
+        }
+        sys.modules['module'] = fake_pkg
+        sys.modules['module.config'] = fake_cfg_pkg
+        sys.modules['module.config.config_updater'] = fake_cu_mod
+        try:
+            spec = importlib.util.spec_from_file_location(
+                'alasaos_control_cfg_test', ROOT / 'rootfs/overlays/alasaos_control.py')
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mod.install_config_writer()
+            # Idempotent second call
+            mod.install_config_writer()
+
+            updater = FakeConfigUpdater()
+            # write_file restores empty / whitespace-only Serial, preserves custom Serial
+            FakeConfigUpdater.write_file('alas', {'Alas': {'Emulator': {'Serial': '   '}}})
+            FakeConfigUpdater.write_file('alas', {'Alas': {'Emulator': {'Serial': ''}}})
+            FakeConfigUpdater.write_file('alas', {'Alas': {'Emulator': {'Serial': 'alasaos-custom'}}})
+            self.assertEqual(written[0][1]['Alas']['Emulator']['Serial'], 'alasaos')
+            self.assertEqual(written[1][1]['Alas']['Emulator']['Serial'], 'alasaos')
+            self.assertEqual(written[2][1]['Alas']['Emulator']['Serial'], 'alasaos-custom')
+
+            # config_update coerces legacy ScreenshotMethod / ControlMethod to alasaos
+            updated = updater.config_update({
+                'Alas': {'Emulator': {
+                    'Serial': '',
+                    'ScreenshotMethod': 'auto',
+                    'ControlMethod': 'MaaTouch',
+                }}
+            })
+            self.assertEqual(updated['Alas']['Emulator']['Serial'], 'alasaos')
+            self.assertEqual(updated['Alas']['Emulator']['ScreenshotMethod'], 'alasaos')
+            self.assertEqual(updated['Alas']['Emulator']['ControlMethod'], 'alasaos')
+
+            # save_callback yields alasaos when Serial is cleared or whitespace
+            self.assertEqual(
+                list(updater.save_callback('Alas.Emulator.Serial', '  ')),
+                [('Alas.Emulator.Serial', 'alasaos')],
+            )
+            self.assertEqual(
+                list(updater.save_callback('Alas.Emulator.Serial', 'alasaos-2')),
+                [],
+            )
+        finally:
+            for k, v in saved_modules.items():
+                if v is None:
+                    sys.modules.pop(k, None)
+                else:
+                    sys.modules[k] = v
+
     def test_wrapper_trim_gui_out_truncates_on_utf8_line_boundary(self):
         import importlib.util
         import types

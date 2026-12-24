@@ -31,24 +31,60 @@ class StartupPythonTests(unittest.TestCase):
         shutil.copyfile(ROOT / 'rootfs/seeds/regen_args.py', seeds / 'regen_args.py')
         module = self.root / 'module/config'
         module.mkdir(parents=True)
+        config_dir = self.root / 'config'
+        config_dir.mkdir()
+        (config_dir / 'template.json').write_text(json.dumps({
+            'Alas': {'Emulator': {
+                'Serial': 'auto',
+                'ScreenshotMethod': 'auto',
+                'ControlMethod': 'MaaTouch',
+            }}
+        }), encoding='utf-8')
         (module / 'config_updater.py').write_text(
             'import json, sys\nfrom pathlib import Path\n'
             'assert not sys.flags.no_site\n'
             'assert Path("site-loaded").read_text() == "loaded"\n'
-            'args={"Alas":{"Emulator":{name:{"option":["adb"]} for name in '
-            '("ScreenshotMethod","ControlMethod")}}}\n'
-            'Path("module/config/argument").mkdir()\n'
+            'args={"Alas":{"Emulator":{\n'
+            '  "Serial":{"type":"input","value":"auto"},\n'
+            '  "ScreenshotMethod":{"type":"select","value":"auto","option":["auto","ADB","DroidCast_raw"]},\n'
+            '  "ControlMethod":{"type":"select","value":"MaaTouch","option":["ADB","MaaTouch"]},\n'
+            '}}}\n'
+            'Path("module/config/argument").mkdir(exist_ok=True)\n'
             'Path("module/config/argument/args.json").write_text(json.dumps(args))\n'
-            'Path("module/config/i18n").mkdir()\n'
-            'Path("module/config/i18n/zh-CN.json").write_text(json.dumps('
-            '{"Emulator":{"ScreenshotMethod":{},"ControlMethod":{}}}))\n')
+            'Path("module/config/i18n").mkdir(exist_ok=True)\n'
+            'Path("module/config/i18n/zh-CN.json").write_text(json.dumps({"Emulator":{\n'
+            '  "Serial":{"name":"模拟器 Serial","help":"old serial"},\n'
+            '  "ScreenshotMethod":{"name":"截图","help":"old shot"},\n'
+            '  "ControlMethod":{"name":"控制","help":"old ctrl"},\n'
+            '  "ScreenshotDedithering":{"name":"去抖","help":"在手机上运行时开启"}\n'
+            '}}))\n'
+            'Path("module/config/i18n/en-US.json").write_text(json.dumps({"Emulator":{\n'
+            '  "Serial":{"name":"Serial","help":"old serial"},\n'
+            '  "ScreenshotMethod":{"name":"Shot","help":"old shot"},\n'
+            '  "ControlMethod":{"name":"Ctrl","help":"old ctrl"},\n'
+            '  "ScreenshotDedithering":{"name":"Dedither","help":"Enable when running Alas on phones"}\n'
+            '}}))\n')
         subprocess.run([sys.executable, '-S', str(seeds / 'regen_args.py')],
                        env=self.env, check=True, capture_output=True, timeout=15)
         args = json.loads((module / 'argument/args.json').read_text(encoding='utf-8'))
+        tmpl = json.loads((config_dir / 'template.json').read_text(encoding='utf-8'))
         zh = json.loads((module / 'i18n/zh-CN.json').read_text(encoding='utf-8'))
+        en = json.loads((module / 'i18n/en-US.json').read_text(encoding='utf-8'))
+
+        self.assertEqual(args['Alas']['Emulator']['Serial']['value'], 'alasaos')
+        self.assertEqual(tmpl['Alas']['Emulator']['Serial'], 'alasaos')
         for name in ('ScreenshotMethod', 'ControlMethod'):
-            self.assertEqual(args['Alas']['Emulator'][name]['option'], ['adb', 'alasaos'])
+            self.assertEqual(args['Alas']['Emulator'][name]['option'], ['alasaos'])
+            self.assertEqual(args['Alas']['Emulator'][name]['value'], 'alasaos')
+            self.assertEqual(tmpl['Alas']['Emulator'][name], 'alasaos')
             self.assertEqual(zh['Emulator'][name]['alasaos'], 'ALAS-AOS 桥')
+            self.assertEqual(en['Emulator'][name]['alasaos'], 'ALAS-AOS Bridge')
+            self.assertIn('ALAS-AOS', zh['Emulator'][name]['help'])
+            self.assertIn('ALAS-AOS', en['Emulator'][name]['help'])
+        self.assertIn('alasaos', zh['Emulator']['Serial']['help'])
+        self.assertIn('alasaos', en['Emulator']['Serial']['help'])
+        self.assertEqual(zh['Emulator']['ScreenshotDedithering']['help'], '')
+        self.assertEqual(en['Emulator']['ScreenshotDedithering']['help'], '')
 
     @unittest.skipUnless(os.name == 'posix', 'The wrapper uses Linux fcntl and process groups')
     def test_fast_wrapper_still_starts_gui_with_normal_site_initialization(self):
