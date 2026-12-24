@@ -22,9 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,7 +37,7 @@ import com.aliothmoon.maafw.theme.MaaTheme
  * 常驻悬浮球：环境活着期间的唯一入口
  *
  * 尺寸压到 32dp：它盖在其他应用画面上，再大就开始碍事了
- * 环境活着时做呼吸动画——静止的小圆点在满屏画面里根本注意不到
+ * 环境活着时做呼吸动画（仅绘制阶段读透明度，避免 60 FPS 无谓重组）
  */
 @Composable
 fun FloatBall(
@@ -49,11 +49,16 @@ fun FloatBall(
     val target = if (running) palette.success.content else MaterialTheme.colorScheme.primary
     val color by animateColorAsState(target.copy(alpha = 0.85f), tween(300))
 
-    val breathing by rememberInfiniteTransition().animateFloat(
-        initialValue = 1f,
-        targetValue = 0.6f,
-        animationSpec = infiniteRepeatable(tween(800, easing = LinearEasing), RepeatMode.Reverse),
-    )
+    val breathingState = if (running) {
+        rememberInfiniteTransition(label = "float_ball_breathing").animateFloat(
+            initialValue = 1f,
+            targetValue = 0.6f,
+            animationSpec = infiniteRepeatable(tween(800, easing = LinearEasing), RepeatMode.Reverse),
+            label = "float_ball_alpha",
+        )
+    } else {
+        null
+    }
 
     val description = stringResource(
         if (running) R.string.overlay_ball_running else R.string.overlay_ball_idle,
@@ -65,7 +70,13 @@ fun FloatBall(
             .size(BALL_SIZE)
             .clip(CircleShape)
             .border(MaaDesignTokens.Separator.thickness, Color.White.copy(alpha = 0.15f), CircleShape)
-            .then(if (running) Modifier.alpha(breathing) else Modifier)
+            .then(
+                if (breathingState != null) {
+                    Modifier.graphicsLayer { alpha = breathingState.value }
+                } else {
+                    Modifier
+                },
+            )
             .semantics { contentDescription = description },
         shape = CircleShape,
         color = color,

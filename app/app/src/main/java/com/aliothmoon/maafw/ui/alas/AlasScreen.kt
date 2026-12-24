@@ -3,6 +3,7 @@ package com.aliothmoon.maafw.ui.alas
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.os.Build
+import android.view.View
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -209,6 +210,10 @@ fun AlasScreen(
         }
     }
 
+    LaunchedEffect(active, webView) {
+        webView?.let { AlasWebViewHolder.setActive(it, active) }
+    }
+
     BackHandler(enabled = active && canGoBack) {
         webView?.let {
             it.goBack()
@@ -272,10 +277,16 @@ fun AlasScreen(
                             }
                         }
                     }
+                    visibility = if (active) View.VISIBLE else View.INVISIBLE
                     webView = this
                     AlasWebViewHolder.register(this)
+                    AlasWebViewHolder.setActive(this, active)
                     loadUrl(ALAS_WEBUI_URL)
                 }
+            },
+            update = { view ->
+                val targetVisibility = if (active) View.VISIBLE else View.INVISIBLE
+                if (view.visibility != targetVisibility) view.visibility = targetVisibility
             },
             onRelease = {
                 AlasWebViewHolder.unregister(it)

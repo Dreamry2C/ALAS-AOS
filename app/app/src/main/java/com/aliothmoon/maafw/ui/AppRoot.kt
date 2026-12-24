@@ -232,7 +232,7 @@ fun AppRoot(
         // 预览面（SurfaceView）的所有权在这一层：全屏宿主必须在 Scaffold 之外才盖得住
         // 底部 tab 栏，而 movableContent 要求内嵌与全屏两处调用点同属一棵组合树（m0 同款）
         val hostState: HostState = koinInject()
-        val hangarActive = pagerState.currentPage == TopDestination.Hangar.ordinal
+        val hangarActive = pagerState.currentPage == TopDestination.Hangar.ordinal && !onSubPage
         var previewFullscreen by rememberSaveable { mutableStateOf(false) }
         val previewContent = rememberMovablePreview(
             active = hangarActive,
@@ -385,8 +385,8 @@ fun AppRoot(
                     )
 
                     TopDestination.Alas -> AlasScreen(
-                        // 不在本页时（pager 预组合）不抢返回键
-                        active = pagerState.currentPage == TopDestination.Alas.ordinal,
+                        // 不在本页或被二级页遮盖时暂停并隐藏 WebView，避免后台空刷拖慢其他页面
+                        active = pagerState.currentPage == TopDestination.Alas.ordinal && !onSubPage,
                         darkTheme = darkTheme,
                         modifier = Modifier.fillMaxSize(),
                     )

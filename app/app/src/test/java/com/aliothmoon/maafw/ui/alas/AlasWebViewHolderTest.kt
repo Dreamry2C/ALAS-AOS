@@ -75,4 +75,30 @@ class AlasWebViewHolderTest {
         verify(exactly = 0) { second.pauseTimers() }
         verify(exactly = 0) { second.resumeTimers() }
     }
+
+    @Test
+    fun `setActive toggles only that instance without touching global timers`() {
+        AlasWebViewHolder.resumeAll()
+        val first = view()
+        val second = view()
+        AlasWebViewHolder.register(first)
+        AlasWebViewHolder.register(second)
+        clearMocks(first, second)
+
+        AlasWebViewHolder.setActive(first, false)
+        verify(exactly = 1) { first.onPause() }
+        verify(exactly = 0) { first.pauseTimers() }
+        verify(exactly = 0) { second.onPause() }
+
+        // Background -> foreground must not resume inactive tabs
+        AlasWebViewHolder.pauseAll()
+        AlasWebViewHolder.resumeAll()
+        verify(exactly = 0) { first.onResume() }
+        verify(exactly = 1) { second.onResume() }
+
+        clearMocks(first, second)
+        AlasWebViewHolder.setActive(first, true)
+        verify(exactly = 1) { first.onResume() }
+        verify(exactly = 0) { first.resumeTimers() }
+    }
 }
