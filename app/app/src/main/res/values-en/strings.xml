@@ -744,4 +744,37 @@
     <string name="settings_start_on_boot">Start AOS on boot</string>
     <string name="settings_start_on_boot_desc">Start the AOS environment and the configuration selected above after boot and unlock. Requires authorized Root, or Shizuku already running and authorized. Some systems also require permission to auto-start AOS.</string>
     <string name="settings_startup_save_failed">Startup settings are unavailable or could not be saved. Set up the runtime and try again.</string>
+
+    <!-- AOS GitHub update prompt and repository link -->
+    <string name="settings_about_github">GitHub repository</string>
+    <string name="settings_about_github_desc">%1$s\nBased on %2$s</string>
+    <string name="settings_app_update_prompt">AOS update prompt</string>
+    <string name="settings_app_update_prompt_desc">Check GitHub for new AOS releases on startup and prompt only without auto-downloading. Turn off to stop automatic prompts</string>
+    <string name="settings_app_update_check">Check for AOS updates</string>
+    <string name="settings_app_update_check_desc">Manually check for the latest stable GitHub release</string>
+    <string name="settings_app_update_checking">Checking GitHub for the latest release…</string>
+    <string name="settings_app_update_up_to_date">You are on the latest version</string>
+    <string name="settings_app_update_available">New version %1$s available — tap to view or download</string>
+    <string name="settings_app_update_check_failed">Update check failed. Try again later or open GitHub</string>
+    <string name="app_update_dialog_title">AOS update available</string>
+    <string name="app_update_version_change">Current %1$s → Latest %2$s</string>
+    <string name="app_update_package_with_size">Matched package: %1$s (%2$s)</string>
+    <string name="app_update_package_name">Matched package: %1$s</string>
+    <string name="app_update_prompt_only_hint">This is only a notice. The APK is downloaded only after you tap Download.</string>
+    <string name="app_update_download">Download</string>
+    <string name="app_update_later">Later</string>
+    <string name="app_update_disable_prompt">Don\'t remind</string>
+    <string name="app_update_view_github">View on GitHub</string>
+    <string name="app_update_open_browser">Open in browser</string>
+    <string name="app_update_downloading">Downloading update package…</string>
+    <string name="app_update_cancel_download">Cancel download</string>
+    <string name="app_update_downloaded">Download complete. Tap Install to update.</string>
+    <string name="app_update_install">Install</string>
+    <string name="app_update_retry">Retry download</string>
+    <string name="app_update_error_no_asset">No matching APK was found for this build. Download it from GitHub instead.</string>
+    <string name="app_update_error_storage">Not enough free storage space to download the update.</string>
+    <string name="app_update_error_download">Download failed: %1$s</string>
+    <string name="app_update_error_download_generic">Download failed. Retry or open in browser.</string>
+    <string name="app_update_install_failed">Could not open the system package installer. Check unknown-app install permission</string>
+    <string name="app_update_open_browser_failed">Could not open browser</string>
 </resources>

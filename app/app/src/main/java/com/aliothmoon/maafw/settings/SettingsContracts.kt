@@ -22,6 +22,7 @@ data class SettingsUiState(
     val runMode: RunMode = RunMode.BACKGROUND,
     val updateSource: String = "",
     val updateBranch: String = "master",
+    val appUpdatePromptEnabled: Boolean = true,
 )
 
 sealed interface SettingsIntent {
@@ -46,4 +47,6 @@ sealed interface SettingsIntent {
 
     /** ALAS 热更新分支；空串=master */
     data class SetUpdateBranch(val branch: String) : SettingsIntent
+
+    data class SetAppUpdatePromptEnabled(val enabled: Boolean) : SettingsIntent
 }

@@ -44,6 +44,8 @@ class SettingsViewModel(
         state.copy(updateSource = source)
     }.combine(appSettings.updateBranch) { state, branch ->
         state.copy(updateBranch = branch)
+    }.combine(appSettings.appUpdatePromptEnabled) { state, enabled ->
+        state.copy(appUpdatePromptEnabled = enabled)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -83,6 +85,10 @@ class SettingsViewModel(
 
             is SettingsIntent.SetUpdateBranch -> viewModelScope.launch {
                 appSettings.setUpdateBranch(intent.branch)
+            }
+
+            is SettingsIntent.SetAppUpdatePromptEnabled -> viewModelScope.launch {
+                appSettings.setAppUpdatePromptEnabled(intent.enabled)
             }
         }
     }

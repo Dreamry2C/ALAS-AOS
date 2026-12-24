@@ -59,4 +59,7 @@ interface AppSettingsGateway {
     val rootfsMirrors: StateFlow<List<String>>
     suspend fun setRootfsMirrors(mirrors: List<String>)
 
+    val appUpdatePromptEnabled: StateFlow<Boolean>
+    suspend fun setAppUpdatePromptEnabled(enabled: Boolean)
+
 }

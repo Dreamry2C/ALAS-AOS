@@ -89,4 +89,8 @@ data class AppSettings(
     @PrefKey(default = "https://ghfast.top/,https://gh-proxy.com/,https://mirror.ghproxy.com/")
     val rootfsMirrors: String = com.aliothmoon.maafw.provision.RootfsSource.DEFAULT_MIRRORS_JOINED,
 
+    /** 启动时自动检查 GitHub 上 AOS 本体新版本并提示（仅提示，不自动下载） */
+    @PrefKey(default = "true")
+    val appUpdatePromptEnabled: String = "true",
+
 )

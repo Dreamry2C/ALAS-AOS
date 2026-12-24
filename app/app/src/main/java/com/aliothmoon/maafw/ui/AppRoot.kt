@@ -1,5 +1,7 @@
 package com.aliothmoon.maafw.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.LocalIndication
@@ -84,8 +86,10 @@ import com.aliothmoon.maafw.theme.MaaDesignTokens
 import com.aliothmoon.maafw.theme.MaaFwTheme
 import com.aliothmoon.maafw.ui.components.clearFocusOnBlankTap
 import com.aliothmoon.maafw.ui.alas.AlasScreen
+import com.aliothmoon.maafw.ui.components.AppUpdateDialog
 import com.aliothmoon.maafw.ui.components.ShizukuReadinessDialog
 import com.aliothmoon.maafw.ui.components.LowPrecisionRecognitionDialog
+import com.aliothmoon.maafw.update.AppUpdateManager
 import com.aliothmoon.maafw.ui.hangar.FullscreenPreview
 import com.aliothmoon.maafw.ui.hangar.HangarScreen
 import com.aliothmoon.maafw.ui.hangar.PreviewTouchAction
@@ -148,10 +152,13 @@ fun AppRoot(
     permissionManager: PermissionManager = koinInject(),
     provisioner: RootfsProvisioner = koinInject(),
     provisionViewModel: ProvisionViewModel = koinViewModel(),
+    appUpdateManager: AppUpdateManager = koinInject(),
 ) {
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
     val appSettings: AppSettingsManager = koinInject()
     val recognitionChoiceMade by appSettings.recognitionChoiceMade.collectAsStateWithLifecycle()
+    val appUpdatePromptEnabled by appSettings.appUpdatePromptEnabled.collectAsStateWithLifecycle()
+    val appUpdateState by appUpdateManager.state.collectAsStateWithLifecycle()
     val darkTheme = when (settingsState.themeMode) {
         ThemeMode.System -> isSystemInDarkTheme()
         ThemeMode.Light -> false
@@ -181,6 +188,11 @@ fun AppRoot(
     LaunchedEffect(provisionState) {
         if (provisionState is ProvisionState.Ready) prootHost.ensureStarted()
     }
+    LaunchedEffect(provisionState, appUpdatePromptEnabled) {
+        if (provisionState is ProvisionState.Ready && appUpdatePromptEnabled) {
+            appUpdateManager.checkOnStartupIfNeeded()
+        }
+    }
 
     val context = LocalContext.current
     LaunchedEffect(darkTheme) {
@@ -204,6 +216,18 @@ fun AppRoot(
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
         var exportKind by remember { mutableStateOf<LogExportKind?>(null) }
+        val openBrowserFailedText = stringResource(R.string.app_update_open_browser_failed)
+        val installFailedText = stringResource(R.string.app_update_install_failed)
+        fun openExternalUrl(url: String) {
+            runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }.onFailure {
+                scope.launch { snackbarHostState.showSnackbar(openBrowserFailedText) }
+            }
+        }
 
         // 预览面（SurfaceView）的所有权在这一层：全屏宿主必须在 Scaffold 之外才盖得住
         // 底部 tab 栏，而 movableContent 要求内嵌与全屏两处调用点同属一棵组合树（m0 同款）
@@ -227,6 +251,24 @@ fun AppRoot(
             onSwitchToRoot = { settingsViewModel.onIntent(SettingsIntent.SetBackend(RemoteBackend.ROOT)) },
             isRequesting = isGranting,
         )
+
+        if (!showProvision && !readiness.needsGuidance) {
+            AppUpdateDialog(
+                state = appUpdateState,
+                onDownload = appUpdateManager::startDownload,
+                onCancelDownload = appUpdateManager::cancelDownload,
+                onInstall = { apkFile ->
+                    runCatching {
+                        context.startActivity(appUpdateManager.createInstallIntent(apkFile))
+                    }.onFailure {
+                        scope.launch { snackbarHostState.showSnackbar(installFailedText) }
+                    }
+                },
+                onDismiss = appUpdateManager::dismissPrompt,
+                onDisablePrompts = appUpdateManager::disableUpdatePrompts,
+                onOpenUrl = ::openExternalUrl,
+            )
+        }
 
         if (showProvision) {
             ProvisionScreen(
@@ -356,6 +398,10 @@ fun AppRoot(
                         onOpenAlasLog = { navController.navigate(Routes.ALAS_LOG) },
                         onExportAlasLogs = { exportKind = LogExportKind.ALAS },
                         onExportLauncherLogs = { exportKind = LogExportKind.LAUNCHER },
+                        updateState = appUpdateState,
+                        onCheckAppUpdate = appUpdateManager::checkManually,
+                        onShowAppUpdate = appUpdateManager::showPrompt,
+                        onOpenUrl = ::openExternalUrl,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

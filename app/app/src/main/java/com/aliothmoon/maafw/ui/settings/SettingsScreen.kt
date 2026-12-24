@@ -64,6 +64,9 @@ import com.aliothmoon.maafw.settings.AlasSourceRepository
 import com.aliothmoon.maafw.settings.AppSettingsManager
 import com.aliothmoon.maafw.settings.AppSettingsGateway
 import com.aliothmoon.maafw.ui.components.LowPrecisionRecognitionDialog
+import com.aliothmoon.maafw.update.AppUpdateCheckStatus
+import com.aliothmoon.maafw.update.AppUpdateConfig
+import com.aliothmoon.maafw.update.AppUpdateUiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -83,6 +86,10 @@ fun SettingsScreen(
     onOpenAlasLog: () -> Unit,
     onExportAlasLogs: () -> Unit,
     onExportLauncherLogs: () -> Unit,
+    updateState: AppUpdateUiState,
+    onCheckAppUpdate: () -> Unit,
+    onShowAppUpdate: () -> Unit,
+    onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -120,7 +127,14 @@ fun SettingsScreen(
             OtherCard(state, onIntent)
             StartupCard(state, onIntent)
             UpdateCard()
-            AboutCard()
+            AboutCard(
+                state = state,
+                onIntent = onIntent,
+                updateState = updateState,
+                onCheckAppUpdate = onCheckAppUpdate,
+                onShowAppUpdate = onShowAppUpdate,
+                onOpenUrl = onOpenUrl,
+            )
         }
     }
 }
@@ -417,10 +431,60 @@ private fun OtherCard(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit
 }
 
 @Composable
-private fun AboutCard() {
+private fun AboutCard(
+    state: SettingsUiState,
+    onIntent: (SettingsIntent) -> Unit,
+    updateState: AppUpdateUiState,
+    onCheckAppUpdate: () -> Unit,
+    onShowAppUpdate: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    val checkStatus = updateState.checkStatus
+    val checkDescription = when (checkStatus) {
+        AppUpdateCheckStatus.Idle -> stringResource(R.string.settings_app_update_check_desc)
+        AppUpdateCheckStatus.Checking -> stringResource(R.string.settings_app_update_checking)
+        AppUpdateCheckStatus.UpToDate -> stringResource(R.string.settings_app_update_up_to_date)
+        is AppUpdateCheckStatus.UpdateAvailable ->
+            stringResource(R.string.settings_app_update_available, checkStatus.release.tagName)
+        is AppUpdateCheckStatus.Failed -> stringResource(R.string.settings_app_update_check_failed)
+    }
     MaaCard(title = stringResource(R.string.settings_about), collapsible = true) {
         MaaInfoRow(stringResource(R.string.settings_version), BuildConfig.VERSION_NAME)
         MaaInfoRow(stringResource(R.string.settings_build), BuildConfig.VERSION_CODE.toString())
+        MaaNavigationRow(
+            label = stringResource(R.string.settings_about_github),
+            description = stringResource(
+                R.string.settings_about_github_desc,
+                AppUpdateConfig.GITHUB_REPO_URL,
+                "https://github.com/Shinarin/ALAS-AOS",
+            ),
+            onClick = { onOpenUrl(AppUpdateConfig.GITHUB_REPO_URL) },
+        )
+        MaaLabeledControlRow(
+            label = stringResource(R.string.settings_app_update_prompt),
+            trailing = {
+                MaaSwitch(
+                    checked = state.appUpdatePromptEnabled,
+                    onCheckedChange = { onIntent(SettingsIntent.SetAppUpdatePromptEnabled(it)) },
+                )
+            },
+        )
+        Text(
+            text = stringResource(R.string.settings_app_update_prompt_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        MaaNavigationRow(
+            label = stringResource(R.string.settings_app_update_check),
+            description = checkDescription,
+            onClick = {
+                if (checkStatus is AppUpdateCheckStatus.UpdateAvailable) {
+                    onShowAppUpdate()
+                } else {
+                    onCheckAppUpdate()
+                }
+            },
+        )
     }
 }
 

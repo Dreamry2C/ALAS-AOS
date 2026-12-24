@@ -12,9 +12,11 @@ import com.aliothmoon.maafw.constant.DataStoreFile
 import com.aliothmoon.maafw.domain.UserConfiguration
 import com.aliothmoon.maafw.settings.AppSettingsGateway
 import com.aliothmoon.maafw.settings.AppSettingsManager
+import com.aliothmoon.maafw.update.AppUpdateManager
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import org.koin.android.ext.koin.androidApplication
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
@@ -44,4 +46,5 @@ val coreModule = module {
 
     single { AppSettingsManager(androidContext()) }
     single<AppSettingsGateway> { get<AppSettingsManager>() }
+    single { AppUpdateManager(androidApplication(), get(named<AppCoroutineScope>()), get()) }
 }
