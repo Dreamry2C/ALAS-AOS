@@ -61,6 +61,8 @@ data class AlasRunState(
     val toolAlive: Boolean = false,
     /** 在跑的工具名（TOOL_* 常量）；没在跑为 null */
     val toolName: String? = null,
+    /** 最近一次启动/请求失败原因（来自 /start 响应或 /status.last_error） */
+    val lastError: String? = null,
 ) {
     companion object {
         const val DEFAULT_CONFIG = "alas"
@@ -143,23 +145,43 @@ class AlasRunController(
 
     private fun postThenRefresh(url: String) {
         scope.launch(MaaDispatchers.IO) {
-            _state.update { it.copy(busy = true) }
-            runCatching {
+            _state.update { it.copy(busy = true, lastError = null) }
+            val postError = runCatching {
                 val conn = URL(url).openConnection() as HttpURLConnection
                 try {
                     conn.requestMethod = "POST"
                     conn.connectTimeout = HTTP_TIMEOUT_MS
                     // /stop 要等进程组死掉（SIGTERM→3s→SIGKILL），读超时给足
                     conn.readTimeout = POST_READ_TIMEOUT_MS
-                    conn.inputStream.use { it.readBytes() }
+                    val code = conn.responseCode
+                    if (code in 200..299) {
+                        conn.inputStream.use { it.readBytes() }
+                        null
+                    } else {
+                        val errBody = runCatching {
+                            conn.errorStream?.use { String(it.readBytes(), Charsets.UTF_8) }
+                        }.getOrNull()
+                        val msg = runCatching {
+                            JSONObject(errBody.orEmpty()).optString("error").takeIf { it.isNotBlank() }
+                        }.getOrNull()
+                        msg ?: "HTTP $code"
+                    }
                 } finally {
                     conn.disconnect()
                 }
-            }.onFailure { Timber.w(it, "alas POST %s failed", url) }
+            }.getOrElse {
+                Timber.w(it, "alas POST %s failed", url)
+                it.message?.takeIf { msg -> msg.isNotBlank() } ?: it.javaClass.simpleName
+            }
             currentCoroutineContext().ensureActive()
             refreshMutex.withLock { refreshLocked() }
             currentCoroutineContext().ensureActive()
-            _state.update { it.copy(busy = false) }
+            _state.update {
+                it.copy(
+                    busy = false,
+                    lastError = postError ?: it.lastError,
+                )
+            }
         }
     }
 
@@ -178,7 +200,7 @@ class AlasRunController(
                     reachable = false, runnerAlive = false, runnerFailed = false, pid = null,
                     guiAlive = false, logLines = 0, logTail = emptyList(),
                     configs = emptyList(), runningConfig = null,
-                    toolAlive = false, toolName = null,
+                    toolAlive = false, toolName = null, lastError = null,
                 )
             }
             return
@@ -190,6 +212,7 @@ class AlasRunController(
         val runningConfig = if (j.isNull("config")) null else j.optString("config")
         val toolAlive = j.optBoolean("tool_alive")
         val toolName = if (j.isNull("tool_name")) null else j.optString("tool_name")
+        val statusError = if (j.isNull("last_error")) null else j.optString("last_error").takeIf { it.isNotBlank() }
         val guiAlive = j.optBoolean("gui_alive")
         val logLines = j.optInt("log_lines")
         val configBody = get("$BASE/configs", HTTP_TIMEOUT_MS).getOrNull()
@@ -212,6 +235,7 @@ class AlasRunController(
                 guiAlive = guiAlive, logLines = logLines, logTail = tail,
                 configs = configs, runningConfig = runningConfig,
                 toolAlive = toolAlive, toolName = toolName,
+                lastError = if (runnerAlive || toolAlive) null else (statusError ?: it.lastError),
             )
         }
     }

@@ -157,15 +157,44 @@ class Control:
             text = stream.read().decode('utf-8', errors='replace')
         return '\n'.join(text.splitlines()[-count:])
 
+    def _tail_gui_error(self):
+        path = Path('log/gui.out')
+        if not path.is_file():
+            return None
+        try:
+            with path.open('rb') as stream:
+                stream.seek(0, 2)
+                stream.seek(max(0, stream.tell() - 16 * 1024))
+                text = stream.read().decode('utf-8', errors='replace')
+        except OSError:
+            return None
+        for raw in reversed(text.splitlines()):
+            line = raw.strip()
+            if not line or line == 'ValueError: I/O operation on closed file.':
+                continue
+            if re.match(r'^[A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception):', line):
+                return line[:240]
+        return None
+
     def status(self):
         manager = self.current()
         alive = manager.alive
+        proc = getattr(manager, '_process', None)
+        exitcode = None if alive or proc is None else proc.exitcode
         latest = manager.renderables[-1] if manager.renderables else None
         key = (alive, id(latest), len(manager.renderables))
         cached = self._state_cache.get(manager.config_name)
         if cached is None or cached[0] != key:
             cached = (key, manager.state)
             self._state_cache[manager.config_name] = cached
+        runner_state = cached[1]
+        last_error = None
+        if not alive and exitcode not in (None, 0) and not getattr(manager, '_alasaos_manual_stop', False):
+            runner_state = 3
+            detail = self._tail_gui_error()
+            last_error = f'ALAS 进程启动失败（退出码 {exitcode}）'
+            if detail:
+                last_error = f'{last_error}: {detail}'
         func = getattr(manager, '_alasaos_func', 'alas')
         tool = func in ('Daemon', 'EventStory')
         theme = getattr(self.state, 'theme', None)
@@ -174,14 +203,15 @@ class Control:
             theme = getattr(deploy_config, 'Theme', 'default') if deploy_config else 'default'
         return dict(runner_alive=alive and not tool,
                     runner_wanted=alive and not tool, runner_respawns=0,
-                    runner_state=cached[1],
-                    pid=manager._process.pid if alive else None,
+                    runner_state=runner_state,
+                    last_error=last_error,
+                    pid=proc.pid if alive else None,
                     config=manager.config_name, gui_alive=True,
                     theme=theme,
                     log_lines=len(manager.renderables), log_file=None,
                     tool_alive=alive and tool,
                     tool_name={'Daemon': 'daemon', 'EventStory': 'event_story'}.get(func),
-                    tool_pid=manager._process.pid if alive and tool else None)
+                    tool_pid=proc.pid if alive and tool else None)
 
     def set_theme(self, theme):
         if theme not in ('dark', 'default'):
@@ -199,6 +229,7 @@ class Control:
                 or config not in self.configs()):
             raise ValueError('Unknown configuration')
         manager = self.managers.get_manager(config)
+        manager._alasaos_manual_stop = False
         manager.start(func=func, ev=self.stop_event())
         self.last_config = config
         return self.status()
@@ -206,6 +237,7 @@ class Control:
     def stop(self):
         # AOS has a global stop button; use the same stop as WebUI stop-all.
         for manager in list(self.managers.running_instances()):
+            manager._alasaos_manual_stop = True
             manager.stop()
         return self.status()
 
@@ -228,6 +260,10 @@ def install():
     from module.webui.setting import State
     from module.webui.process_manager import ProcessManager
     from rich.console import Console
+
+    if getattr(ProcessManager, '_alasaos_control', False):
+        return
+    ProcessManager._alasaos_control = True
 
     install_config_writer()
 
@@ -253,12 +289,14 @@ def install():
                 raise ValueError('Unknown configuration')
             if not manager.alive:
                 manager._alasaos_func = func or 'alas'
+                manager._alasaos_manual_stop = False
                 control.last_config = manager.config_name
             return original_start(manager, func, *args, **kwargs)
 
     @functools.wraps(original_stop)
     def stop(manager, *args, **kwargs):
         with control.lock:
+            manager._alasaos_manual_stop = True
             return original_stop(manager, *args, **kwargs)
 
     ProcessManager.start = start

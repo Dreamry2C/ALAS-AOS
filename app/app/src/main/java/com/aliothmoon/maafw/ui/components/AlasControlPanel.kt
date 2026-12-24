@@ -122,6 +122,7 @@ fun AlasControlPanel(
         AlasLogBoard(
             lines = alas.logTail,
             linesCount = alas.logLines,
+            errorText = alas.lastError,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
@@ -164,9 +165,14 @@ fun AlasControlPanel(
 
 /** Themed log surface; keeps the original viewport, density and auto-scroll behavior. */
 @Composable
-private fun AlasLogBoard(lines: List<String>, linesCount: Int, modifier: Modifier = Modifier) {
+private fun AlasLogBoard(
+    lines: List<String>,
+    linesCount: Int,
+    errorText: String? = null,
+    modifier: Modifier = Modifier,
+) {
     val scrollState = rememberScrollState()
-    LaunchedEffect(linesCount, lines.size) { scrollState.scrollTo(scrollState.maxValue) }
+    LaunchedEffect(linesCount, lines.size, errorText) { scrollState.scrollTo(scrollState.maxValue) }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -178,23 +184,37 @@ private fun AlasLogBoard(lines: List<String>, linesCount: Int, modifier: Modifie
                 .fillMaxSize()
                 .verticalScroll(scrollState)
                 .padding(MaaDesignTokens.Spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.xs),
         ) {
-            if (lines.isEmpty()) {
+            if (lines.isEmpty() && errorText.isNullOrBlank()) {
                 Text(
                     text = stringResource(R.string.overlay_alas_log_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (MaaTheme.isMaterial) MaterialTheme.colorScheme.onSurfaceVariant else Color.LightGray,
                 )
             } else {
-                Text(
-                    text = lines.joinToString("\n"),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        lineHeight = 13.sp,
-                    ),
-                    color = if (MaaTheme.isMaterial) MaterialTheme.colorScheme.onSurface else Color(0xFFDDDDDD),
-                )
+                if (lines.isNotEmpty()) {
+                    Text(
+                        text = lines.joinToString("\n"),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            lineHeight = 13.sp,
+                        ),
+                        color = if (MaaTheme.isMaterial) MaterialTheme.colorScheme.onSurface else Color(0xFFDDDDDD),
+                    )
+                }
+                if (!errorText.isNullOrBlank()) {
+                    Text(
+                        text = errorText,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
     }
