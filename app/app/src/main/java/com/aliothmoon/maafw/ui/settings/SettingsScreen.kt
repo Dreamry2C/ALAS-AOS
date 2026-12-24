@@ -123,10 +123,10 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.lg),
         ) {
             DisplayCard(state, onIntent)
-            LogCard(state, onIntent, onOpenAppLog, onOpenAlasLog, onExportAlasLogs, onExportLauncherLogs)
-            OtherCard(state, onIntent)
             StartupCard(state, onIntent)
+            LogCard(state, onIntent, onOpenAppLog, onOpenAlasLog, onExportAlasLogs, onExportLauncherLogs)
             UpdateCard()
+            OtherCard(state, onIntent)
             AboutCard(
                 state = state,
                 onIntent = onIntent,
@@ -244,7 +244,7 @@ private fun StartupCard(state: SettingsUiState, onIntent: (SettingsIntent) -> Un
 /** Material 3 appearance and application language. */
 @Composable
 private fun DisplayCard(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit) {
-    MaaCard(title = stringResource(R.string.settings_section_display), collapsible = true) {
+    MaaCard(title = stringResource(R.string.settings_section_display), collapsible = true, initialExpanded = false) {
         MaaFieldLabel(stringResource(R.string.settings_theme))
         val modes = listOf(
             ThemeMode.System to stringResource(R.string.settings_follow_system),
@@ -499,6 +499,7 @@ private fun UpdateCard() {
     var sourceDraft by remember { mutableStateOf("") }
     var branchDraft by remember { mutableStateOf("master") }
     var customDraft by remember { mutableStateOf("") }
+    var customBranchDraft by remember { mutableStateOf("master") }
     var sourceVisible by remember { mutableStateOf(false) }
     var preset by remember { mutableStateOf("custom") }
     var busy by remember { mutableStateOf(true) }
@@ -514,7 +515,10 @@ private fun UpdateCard() {
             AlasSource.GITHUB -> "github"
             else -> "custom"
         }
-        if (preset == "custom") customDraft = sourceDraft
+        if (preset == "custom") {
+            customDraft = sourceDraft
+            customBranchDraft = branchDraft
+        }
     }
 
     suspend fun reload() {
@@ -545,13 +549,17 @@ private fun UpdateCard() {
             enabled = !busy,
             onSelect = { selected ->
                 if (!busy) {
-                    if (preset == "custom") customDraft = sourceDraft
+                    if (preset == "custom") {
+                        customDraft = sourceDraft
+                        customBranchDraft = branchDraft
+                    }
                     preset = selected
                     sourceDraft = when (selected) {
                         "domestic" -> AlasSource.DOMESTIC
                         "github" -> AlasSource.GITHUB
                         else -> customDraft
                     }
+                    branchDraft = if (selected == "custom") customBranchDraft else "master"
                 }
             },
         )
@@ -573,19 +581,23 @@ private fun UpdateCard() {
                 singleLine = true,
             )
         }
-        Spacer(Modifier.height(MaaDesignTokens.Spacing.xs))
-        Text(stringResource(R.string.settings_source_deploy_hint), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(MaaDesignTokens.Spacing.sm))
-        MaaFieldLabel(stringResource(R.string.settings_update_branch))
-        ITextField(value = branchDraft, onValueChange = { if (!busy) branchDraft = it },
-            placeholder = "master", singleLine = true)
+        if (preset == "custom") {
+            Spacer(Modifier.height(MaaDesignTokens.Spacing.sm))
+            MaaFieldLabel(stringResource(R.string.settings_update_branch))
+            ITextField(
+                value = branchDraft,
+                onValueChange = { if (!busy) { branchDraft = it; customBranchDraft = it } },
+                placeholder = "master",
+                singleLine = true,
+            )
+        }
         TextButton(enabled = !busy && snapshot != null, onClick = {
             val expected = snapshot ?: return@TextButton
             busy = true
             scope.launch {
                 try {
-                    val source = AlasSource.fromInput(sourceDraft, branchDraft)
+                    val targetBranch = if (preset == "custom") branchDraft else "master"
+                    val source = AlasSource.fromInput(sourceDraft, targetBranch)
                     display(withContext(MaaDispatchers.IO) { repository.save(expected, source) })
                     message = R.string.settings_source_saved
                 } catch (e: CancellationException) {
