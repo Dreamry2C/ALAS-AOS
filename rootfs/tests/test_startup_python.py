@@ -85,6 +85,8 @@ class StartupPythonTests(unittest.TestCase):
             self.assertEqual(en['Emulator'][name]['alasaos'], 'ALAS-AOS Bridge')
             self.assertIn('ALAS-AOS', zh['Emulator'][name]['help'])
             self.assertIn('ALAS-AOS', en['Emulator'][name]['help'])
+            self.assertIn('选择 ADB', zh['Emulator'][name]['help'])
+            self.assertIn('select ADB', en['Emulator'][name]['help'])
         self.assertIn('alasaos', zh['Emulator']['Serial']['help'])
         self.assertIn('alasaos', en['Emulator']['Serial']['help'])
         self.assertEqual(zh['Emulator']['ScreenshotDedithering']['help'], '')

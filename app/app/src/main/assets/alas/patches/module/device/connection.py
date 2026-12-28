@@ -639,7 +639,7 @@ class Connection(ConnectionAttr):
             args.append("norebind")
         args.append(remote + ";" + local)
         cmd = ":".join(args)
-        with self.adb_client._connect() as c:
+        with self.adb_client.make_connection() as c:
             c.send_command(f'host:transport:{self.serial}')
             c.check_okay()
             c.send_command(cmd)
@@ -678,7 +678,7 @@ class Connection(ConnectionAttr):
             local (str): Such as 'tcp:2437'
         """
         try:
-            with self.adb_client._connect() as c:
+            with self.adb_client.make_connection() as c:
                 list_cmd = f"host-serial:{self.serial}:killforward:{local}"
                 c.send_command(list_cmd)
                 c.check_okay()
@@ -700,7 +700,7 @@ class Connection(ConnectionAttr):
             local (str): Such as 'tcp:2437'
         """
         try:
-            with self.adb_client._connect() as c:
+            with self.adb_client.make_connection() as c:
                 c.send_command(f"host:transport:{self.serial}")
                 c.check_okay()
                 list_cmd = f"reverse:killforward:{local}"
@@ -1067,7 +1067,7 @@ class Connection(ConnectionAttr):
         """
         devices = []
         try:
-            with self.adb_client._connect() as c:
+            with self.adb_client.make_connection() as c:
                 c.send_command("host:devices")
                 c.check_okay()
                 output = c.read_string_block()

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -306,7 +307,8 @@ class GuiBootstrapTests(unittest.TestCase):
                 else:
                     sys.modules[k] = v
 
-    def test_wrapper_trim_gui_out_truncates_on_utf8_line_boundary(self):
+    @staticmethod
+    def load_wrapper():
         import importlib.util
         import types
 
@@ -324,6 +326,37 @@ class GuiBootstrapTests(unittest.TestCase):
             else:
                 sys.modules['fcntl'] = saved_fcntl
 
+        return mod
+
+    def test_adb_is_lazy_and_cleanup_only_targets_the_private_server(self):
+        mod = self.load_wrapper()
+        with patch.object(mod.os, 'access', return_value=True), \
+                patch.object(mod.subprocess, 'run') as run, \
+                patch.object(mod.os.path, 'isfile', return_value=False) as exists, \
+                patch.object(mod.os, 'unlink') as unlink:
+            mod._gui_environment()
+            mod._stop_adb()
+            run.assert_not_called()
+            env = mod._gui_environment()
+            port = env['ANDROID_ADB_SERVER_PORT']
+            self.assertGreater(int(port), 0)
+            self.assertEqual(env['ADBUTILS_ADB_PATH'], '/usr/bin/adb')
+            self.assertEqual(env['ADB_LOCAL_TRANSPORT_MAX_PORT'], '0')
+            exists.return_value = True
+            mod._stop_adb()
+            mod._stop_adb()
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0], ['/usr/bin/adb', '-P', port, 'kill-server'])
+            unlink.assert_called_once_with(env['ANDROID_ADB_LOG_PATH'])
+
+    def test_legacy_rootfs_does_not_override_environment(self):
+        mod = self.load_wrapper()
+        with patch.object(mod.os, 'access', return_value=False):
+            self.assertEqual(mod._gui_environment(), os.environ.copy())
+            self.assertIsNone(mod._adb_port)
+
+    def test_wrapper_trim_gui_out_truncates_on_utf8_line_boundary(self):
+        mod = self.load_wrapper()
         base = ROOT / '.tmp/gui-bootstrap-tests'
         base.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=base) as tmp:

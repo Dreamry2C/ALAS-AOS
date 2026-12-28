@@ -6,7 +6,29 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
+
+
+def device_smoke():
+    from adbutils import AdbClient, adb_path
+    from lz4.block import compress, decompress, LZ4BlockError
+
+    adb = Path('/usr/bin/adb')
+    assert adb.samefile(adb_path())
+    version = subprocess.check_output([adb, 'version'], text=True, timeout=10).splitlines()[0]
+    assert 'Android Debug Bridge' in version
+    assert callable(AdbClient.make_connection)
+    pixels = bytes(range(256)) * 48
+    block = compress(pixels, store_size=False)
+    assert decompress(block, uncompressed_size=len(pixels)) == pixels
+    try:
+        decompress(block, uncompressed_size=1)
+    except LZ4BlockError:
+        pass
+    else:
+        raise AssertionError('LZ4 accepted an undersized frame buffer')
+    return {'adb': version, 'lz4_block': True}
 
 
 def notification_smoke(alas_root, work):
@@ -163,7 +185,10 @@ def smoke(alas_root, work, basic_codecs=False):
         ocr_models[name] = {'predictions': predictions, 'alphabet': alphabet,
                             'params_sha256': hashlib.sha256(params.read_bytes()).hexdigest()}
     notifications = notification_smoke(alas_root, work / 'notifications')
-    return {'notifications': notifications, 'numeric': numeric, 'ocr_predictions': ocr_models['azur_lane']['predictions'],
+    # Historical trim controls predate the ADB runtime.
+    manifest = json.loads((alas_root / 'BUILD_MANIFEST').read_text(encoding='utf-8'))
+    device = device_smoke() if manifest.get('adb_lz4') else None
+    return {'device': device, 'notifications': notifications, 'numeric': numeric, 'ocr_predictions': ocr_models['azur_lane']['predictions'],
             'ocr_model_sha256': ocr_models['azur_lane']['params_sha256'], 'ocr_models': ocr_models,
             'versions': {'numpy': np.__version__, 'scipy': scipy.__version__,
                          'cv2': cv2.__version__, 'mxnet': mx.__version__,

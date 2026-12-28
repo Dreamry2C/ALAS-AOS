@@ -8,6 +8,7 @@ import atexit
 import fcntl
 import os
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -24,6 +25,7 @@ LOG_DIR = os.path.join(BASE_DIR, 'log')
 LOCK_PATH = os.path.join(LOG_DIR, 'wrapper.lock')
 _STOP_GRACE_SEC = 3.0
 _gui = None
+_adb_port = None
 _gui_lock = threading.Lock()
 _gui_started_at = None
 _GUI_BACKOFF_INIT = 5.0
@@ -65,6 +67,35 @@ def _gui_alive():
     return _gui is not None and _gui.poll() is None
 
 
+def _gui_environment():
+    # adbutils launches the server lazily. Give CLI and Python clients the same
+    # loopback port, never the device's shared server, and writable guest paths.
+    global _adb_port
+    env = os.environ.copy()
+    if os.access('/usr/bin/adb', os.X_OK):
+        with socket.socket() as sock:
+            sock.bind((HOST, 0))
+            _adb_port = sock.getsockname()[1]
+        env.update(HOME='/root', TMPDIR='/tmp', ANDROID_ADB_SERVER_PORT=str(_adb_port),
+                   ADBUTILS_ADB_PATH='/usr/bin/adb', ADB_LOCAL_TRANSPORT_MAX_PORT='0',
+                   ADB_MDNS_AUTO_CONNECT='0', ANDROID_ADB_LOG_PATH=f'/dev/shm/adb-{_adb_port}.log')
+    return env
+
+
+def _stop_adb():
+    global _adb_port
+    port, _adb_port = _adb_port, None
+    log = f'/dev/shm/adb-{port}.log'
+    if port is None or not os.path.isfile(log):
+        return
+    try:
+        subprocess.run(['/usr/bin/adb', '-P', str(port), 'kill-server'],
+                       timeout=2, env=dict(os.environ, HOME='/root', TMPDIR='/tmp'), check=True)
+        os.unlink(log)
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f'AlasAos wrapper: adb cleanup failed: {exc}', file=sys.stderr, flush=True)
+
+
 def _start_gui_once():
     """拉起一次 gui.py（端口由 config/deploy.yaml 的 WebuiPort 定，默认 22267）。
     uvicorn 输出追加到 ./log/gui.out（gui.py 自身的 ALAS 日志另走 {date}_gui.txt）。"""
@@ -76,6 +107,7 @@ def _start_gui_once():
     _gui = subprocess.Popen(
         [sys.executable, os.path.join(BASE_DIR, 'alasaos_gui.py')],
         cwd=BASE_DIR,
+        env=_gui_environment(),
         preexec_fn=os.setsid,  # 独立进程组，清理走 os.killpg
         stdin=subprocess.DEVNULL,
         stdout=out,
@@ -110,6 +142,7 @@ def _stop_gui():
         except ProcessLookupError:
             pass
         _gui = None
+        _stop_adb()
 
 
 def _gui_supervisor():

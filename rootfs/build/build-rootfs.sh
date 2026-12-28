@@ -10,7 +10,7 @@
 # 环境变量（均可 export 覆盖，冒号后为默认值）：
 #   ALAS_REF        master                          ALAS 分支/tag；传 40 位 commit sha 则按 commit 浅 fetch
 #   ALAS_REPO       https://github.com/LmeSzinc/AzurLaneAutoScript.git
-#   ROOTFS_VERSION  0.1.0                           写入 BUILD_MANIFEST.rootfs_version
+#   ROOTFS_VERSION  0.3.0-adb                       写入 BUILD_MANIFEST.rootfs_version
 #   UBUNTU_BASE     https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz
 #   WORK_DIR        $GITHUB_WORKSPACE/work          构建工作区（runner 工作区内）
 #
@@ -25,7 +25,7 @@ ALAS_REF="${ALAS_REF:-master}"
 ALAS_REPO="${ALAS_REPO:-https://github.com/LmeSzinc/AzurLaneAutoScript.git}"
 # 注：GHA runner 在海外，GitHub 原生最快；gitee 同名镜像对匿名克隆要凭证（401→挂凭证提示），勿用。
 # 国内本地复现构建时可 export ALAS_REPO=<可达镜像>；runtime 更新镜像由 deploy.yaml 的 fullcn 配置管，与此无关。
-ROOTFS_VERSION="${ROOTFS_VERSION:-0.2.0-ocr}"
+ROOTFS_VERSION="${ROOTFS_VERSION:-0.3.0-adb}"
 ROOTFS_ARCH="${ROOTFS_ARCH:-arm64}"
 case "$ROOTFS_ARCH" in
   arm64) HOST_ARCH=aarch64; GNU_ARCH=aarch64-linux-gnu ;;
@@ -156,7 +156,7 @@ else
   OCR_APT=(libquadmath0)
 fi
 chroot_run apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=3 install -y --no-install-recommends \
-  python3 python3-pip python3-venv git ca-certificates \
+  python3 python3-pip python3-venv git ca-certificates adb python3-lz4 \
   libglib2.0-0t64 libgomp1 curl xz-utils binutils \
   "${OCR_APT[@]}"
 chroot_run /bin/bash -c 'apt-get clean; rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* /var/cache/apt/*.bin'
@@ -187,7 +187,8 @@ pip_install() {
 # numpy 必须 <2 且用 mxnet1.9.1/cnocr 实测可用的 1.26.4（2.x 与 mxnet 冲突，删掉的别名由 numpy_shim 补回）；
 # scipy 1.13.1 / opencv-python-headless 4.10.0.84 与之匹配。
 # 不装：onnxruntime（PP-OCR 已退役）、jellyfish（shim 顶替）、zerorpc/pyzmq/gevent（rpc.py 惰性
-# import，UseOcrServer:false 不触发）、av/lz4（死链且用不上）。imageio 钉 2.27.0（P 模式 GIF 解码
+# import，UseOcrServer:false 不触发）、av（仅 scrcpy 视频解码需要）。aScreenCap 使用系统 python3-lz4。
+# imageio 钉 2.27.0（P 模式 GIF 解码
 # 回 2D，campaign 模板匹配不崩）；pydantic <2 对齐 ALAS v1；cached-property 显式装；uvicorn 不带 [standard]。
 pip_install \
   'numpy==1.26.4' 'scipy==1.13.1' pillow lxml 'opencv-python-headless==4.10.0.84' \
@@ -339,6 +340,8 @@ fi
 cp "$ASSETS/overlays/wrapper.py" "$ASSETS/overlays/runner.py" "$ASSETS/overlays/alasaos_gui.py" "$ASSETS/overlays/alasaos_control.py" "$ASSETS/overlays/alasaos_u2.py" "$ASSETS/overlays/alasaos_notify.py" "$ROOTFS_DIR/opt/alas/"
 
 # ---------- 8. import 硬门禁 + BUILD_MANIFEST（决策 #10：App 要可读） ----------
+chroot_run /usr/bin/adb version
+chroot_run python3 -c 'from lz4.block import compress, decompress, LZ4BlockError; assert decompress(compress(b"BMZ1", store_size=False), uncompressed_size=4) == b"BMZ1"'
 PY_VER="$(chroot_run python3 -c 'import platform; print(platform.python_version())')"
 CV_VER="$(chroot_run python3 -c 'import cv2; print(cv2.__version__)')"
 MX_VER="$(chroot_run python3 -c 'import mxnet; print(mxnet.__version__)')"
@@ -380,6 +383,7 @@ e = os.environ
 manifest = {
     "rootfs_version": e["ROOTFS_VERSION"],
     "architecture": e["ROOTFS_ARCH"],
+    "adb_lz4": True,
     "build_time_utc": e["BUILD_TIME_UTC"],
     "alas_repo": e["ALAS_REPO"],
     "alas_commit": e["PINNED_COMMIT"],

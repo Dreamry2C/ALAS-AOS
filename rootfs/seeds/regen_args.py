@@ -37,26 +37,26 @@ I18N_OVERRIDES = {
     'zh-CN': {
         'display': 'ALAS-AOS 桥',
         'serial_help': 'ALAS-AOS 环境下默认填写 "alasaos"，用于连接 AOS 桥接服务。一般无需修改；若清空内容将自动恢复为 "alasaos"。',
-        'screenshot_help': 'ALAS-AOS 环境下仅支持通过「ALAS-AOS 桥」直接获取游戏画面，其他桌面端/ADB 截图方案不可用。',
-        'control_help': 'ALAS-AOS 环境下仅支持通过「ALAS-AOS 桥」注入触控操作，其他桌面端/ADB 控制方案不可用。',
+        'screenshot_help': '默认使用「ALAS-AOS 桥」截取虚拟屏画面。连接虚拟机时，在 Serial 中填写 ADB 地址（IP:端口），再选择 ADB 截图。当前环境不支持 scrcpy 和桌面模拟器专用截图方案。',
+        'control_help': '默认使用「ALAS-AOS 桥」控制虚拟屏。通过 ADB 连接虚拟机时，可选择 ADB 控制。其他方案需目标设备支持。',
     },
     'zh-TW': {
         'display': 'ALAS-AOS 橋',
         'serial_help': 'ALAS-AOS 環境下預設填寫 "alasaos"，用於連接 AOS 橋接服務。一般無需修改；若清空內容將自動恢復為 "alasaos"。',
-        'screenshot_help': 'ALAS-AOS 環境下僅支援透過「ALAS-AOS 橋」直接擷取遊戲畫面，其他桌面端/ADB 截圖方案不可用。',
-        'control_help': 'ALAS-AOS 環境下僅支援透過「ALAS-AOS 橋」注入觸控操作，其他桌面端/ADB 控制方案不可用。',
+        'screenshot_help': '預設使用「ALAS-AOS 橋」擷取虛擬螢幕畫面。連線至虛擬機時，在 Serial 中輸入 ADB 位址（IP:連接埠），再選擇 ADB 截圖。目前環境不支援 scrcpy 和桌面模擬器專用截圖方案。',
+        'control_help': '預設使用「ALAS-AOS 橋」控制虛擬螢幕。透過 ADB 連線至虛擬機時，可選擇 ADB 控制。其他方案需目標裝置支援。',
     },
     'en-US': {
         'display': 'ALAS-AOS Bridge',
         'serial_help': 'Defaults to "alasaos" on ALAS-AOS to connect through the AOS bridge. Usually no change is needed; clearing the field automatically restores "alasaos".',
-        'screenshot_help': 'On ALAS-AOS, only "ALAS-AOS Bridge" is supported for capturing game frames; desktop and ADB screenshot methods are unavailable.',
-        'control_help': 'On ALAS-AOS, only "ALAS-AOS Bridge" is supported for touch input; desktop and ADB control methods are unavailable.',
+        'screenshot_help': 'ALAS-AOS Bridge captures the virtual display by default. For a virtual machine, enter its ADB address (IP:port) in Serial and select ADB. This runtime does not support scrcpy or capture methods specific to desktop emulators.',
+        'control_help': 'ALAS-AOS Bridge controls the virtual display by default. For a virtual machine connected over ADB, select ADB for input. Other methods depend on device support.',
     },
     'ja-JP': {
         'display': 'ALAS-AOS Bridge',
         'serial_help': 'ALAS-AOS 環境ではデフォルトで "alasaos" が設定され、AOS ブリッジ経由で接続します。通常は変更不要です。空欄にすると自動的に "alasaos" に戻ります。',
-        'screenshot_help': 'ALAS-AOS 環境では「ALAS-AOS Bridge」のみ利用可能です。PC・ADB 向けのスクリーンショット方式は使用できません。',
-        'control_help': 'ALAS-AOS 環境では「ALAS-AOS Bridge」のみ利用可能です。PC・ADB 向けの操作方式は使用できません。',
+        'screenshot_help': '既定では「ALAS-AOS Bridge」で仮想ディスプレイの画面を取得します。仮想マシンに接続する場合は、Serial に ADB アドレス（IP:ポート）を入力し、ADB を選択してください。この環境では scrcpy と PC エミュレーター専用の画面取得方式は使えません。',
+        'control_help': '既定では「ALAS-AOS Bridge」で仮想ディスプレイを操作します。ADB で仮想マシンに接続する場合は、操作方式に ADB を選択できます。その他の方式は接続先の端末によって異なります。',
     },
 }
 
