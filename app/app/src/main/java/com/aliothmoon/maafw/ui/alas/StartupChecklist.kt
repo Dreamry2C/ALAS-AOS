@@ -43,20 +43,55 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.aliothmoon.maafw.R
+import com.aliothmoon.maafw.constant.DefaultDisplayConfig
+import com.aliothmoon.maafw.privileged.PrivilegedServiceState
 import com.aliothmoon.maafw.proot.ProotPhase
 import com.aliothmoon.maafw.proot.ProotSnapshot
 import com.aliothmoon.maafw.proot.StartupStep
+import com.aliothmoon.maafw.proot.StartupStepState
 import com.aliothmoon.maafw.proot.StepStatus
 import com.aliothmoon.maafw.proot.TransferProgress
 import com.aliothmoon.maafw.proot.TransferStage
+import com.aliothmoon.maafw.service.HostSnapshot
 import com.aliothmoon.maafw.theme.MaaDesignTokens
 import com.aliothmoon.maafw.theme.MaaTheme
 import com.aliothmoon.maafw.ui.components.MaaButton
 import java.util.Locale
 
+// The host can finish before the UI opens or reconnect during an update.
+// Its steps must not advance the independent runtime checklist.
+internal fun HostSnapshot.startupSteps(): List<StartupStepState> {
+    val privilege = when (connection) {
+        PrivilegedServiceState.Connecting -> StepStatus.ACTIVE
+        PrivilegedServiceState.Connected -> StepStatus.DONE
+        PrivilegedServiceState.Disconnected -> StepStatus.SKIPPED
+        PrivilegedServiceState.Died, PrivilegedServiceState.Error -> StepStatus.WARNING
+    }
+    val pending = if (privilege == StepStatus.ACTIVE) StepStatus.WAITING else StepStatus.SKIPPED
+    val display = when {
+        !privilegedConnected -> pending
+        vdDisplayId != DefaultDisplayConfig.DISPLAY_NONE -> StepStatus.DONE
+        displayFailed -> StepStatus.WARNING
+        else -> StepStatus.ACTIVE
+    }
+    val bridge = when {
+        !privilegedConnected -> pending
+        bridgeReachable -> StepStatus.DONE
+        bridgeChecked -> StepStatus.WARNING
+        else -> StepStatus.ACTIVE
+    }
+    return listOf(
+        StartupStepState(StartupStep.PRIVILEGED, privilege),
+        StartupStepState(StartupStep.DISPLAY, display),
+        StartupStepState(StartupStep.BRIDGE, bridge),
+    )
+}
+
 @Composable
-internal fun StartupChecklist(snapshot: ProotSnapshot, avatar: Painter?, failureText: String?, onRetry: () -> Unit) {
-    val steps = snapshot.startup.steps
+internal fun StartupChecklist(
+    snapshot: ProotSnapshot, host: HostSnapshot, avatar: Painter?, failureText: String?, onRetry: () -> Unit,
+) {
+    val steps = remember(host, snapshot.startup) { host.startupSteps() + snapshot.startup.steps }
     val processed = steps.count {
         it.status == StepStatus.DONE || it.status == StepStatus.WARNING || it.status == StepStatus.SKIPPED
     }
@@ -109,6 +144,9 @@ internal fun StartupChecklist(snapshot: ProotSnapshot, avatar: Painter?, failure
                 StepStatus.SKIPPED -> R.string.startup_skipped
             }
             val label = when (entry.step) {
+                StartupStep.PRIVILEGED -> R.string.startup_privileged
+                StartupStep.DISPLAY -> R.string.startup_display
+                StartupStep.BRIDGE -> R.string.startup_bridge
                 StartupStep.RUNTIME -> R.string.startup_runtime
                 StartupStep.CLEANUP -> R.string.startup_cleanup
                 StartupStep.RESTORE -> R.string.startup_restore
@@ -149,7 +187,8 @@ internal fun StartupChecklist(snapshot: ProotSnapshot, avatar: Painter?, failure
                 horizontalArrangement = Arrangement.spacedBy(spacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                StepMarker(status, tint, index != 0, index != steps.lastIndex)
+                StepMarker(status, tint, index != 0 && entry.step != StartupStep.RUNTIME,
+                    index != steps.lastIndex && entry.step != StartupStep.BRIDGE)
                 Column(Modifier.weight(1f).padding(vertical = spacing.sm)) {
                     Text(
                         stringResource(label),

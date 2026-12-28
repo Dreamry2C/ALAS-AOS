@@ -14,6 +14,8 @@ import com.aliothmoon.maafw.settings.LowPrecisionRecognition
 import com.aliothmoon.maafw.settings.AlasSourceRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -93,9 +95,21 @@ class ProotHost(
     // ------------------------------------------------------------------ 对外入口
 
     /** 幂等：已在跑/在起直接返回；失败后可重复调（手动重试同一入口） */
-    fun ensureStarted() {
+    fun ensureStarted(onBoot: Boolean = false) {
         wantRunning = true
-        scope.launch(MaaDispatchers.IO) { startLocked() }
+        scope.launch(MaaDispatchers.IO) {
+            val automation = if (onBoot) async {
+                try {
+                    prepareAutomation()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Timber.w(error, "Boot automation setup failed")
+                    false
+                }
+            } else null
+            startLocked(automation)
+        }
     }
 
     /** 停会话：关 stdin 让 wrapper 自尽，超时兜底 destroyForcibly */
@@ -125,7 +139,7 @@ class ProotHost(
 
     // ------------------------------------------------------------------ 启动链
 
-    private suspend fun startLocked() = startMutex.withLock {
+    private suspend fun startLocked(bootAutomation: Deferred<Boolean>?) = startMutex.withLock {
         if (!wantRunning || session?.isAlive == true) return@withLock
         _state.update { it.copy(startup = StartupChecklistState(), transfer = null) }
         beginStep(StartupStep.RUNTIME, ProotPhase.PREPARING, "检查运行环境")
@@ -191,10 +205,13 @@ class ProotHost(
         // Native deploy.Webui.Run starts inside the GUI, so the bridge and VD
         // must be ready before spawning it, including when no Activity exists.
         val autoRun = runCatching { AlasSourceRepository(alasDir).readRunConfig() }.getOrDefault("")
-        if (autoRun.isNotEmpty() && !prepareAutomation()) {
+        // Boot prepares the display alongside the filesystem. Recheck after a long update
+        // before auto-run, since the privileged service may have disconnected meanwhile.
+        if (bootAutomation?.await() == false || (autoRun.isNotEmpty() && !prepareAutomation())) {
             fail("自动运行需要 Root 或已启动并授权的 Shizuku，请检查权限后重试")
             return@withLock
         }
+        if (!wantRunning) return@withLock
         errorNotifications.start(alasDir)
         val proc = runCatching { spawnSession() }.getOrElse {
             fail("无法启动 proot（${it.javaClass.simpleName}），请查看运行环境")

@@ -327,7 +327,7 @@ fun AlasScreen(
                     else -> null
                 }
                 val avatar = rememberAlasAvatar(prootState.startup)
-                if (active) StartupChecklist(prootState, avatar, failureText) {
+                if (active) StartupChecklist(prootState, hostSnapshot, avatar, failureText) {
                     loadFailed = false
                     if (readyWebView == null) prootHost.ensureStarted()
                     else readyWebView.loadUrl(ALAS_WEBUI_URL)

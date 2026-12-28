@@ -698,6 +698,9 @@
     <string name="startup_warning">Warning, continuing</string>
     <string name="startup_failed">Failed</string>
     <string name="startup_skipped">Skipped</string>
+    <string name="startup_privileged">Connect to privileged service</string>
+    <string name="startup_display">Create virtual display</string>
+    <string name="startup_bridge">Check bridge connection</string>
     <string name="startup_runtime">Check runtime</string>
     <string name="startup_cleanup">Clean up and prepare network</string>
     <string name="startup_restore">Restore ALAS files (slower on first start)</string>

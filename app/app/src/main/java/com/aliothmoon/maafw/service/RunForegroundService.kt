@@ -109,11 +109,7 @@ class RunForegroundService : Service() {
                     Timber.w("Boot startup: runtime needs setup in AOS")
                     return@withTimeout
                 }
-                if (!hostState.ensureEnvironmentStarted()) {
-                    Timber.w("Boot startup: privileged environment unavailable")
-                    return@withTimeout
-                }
-                prootHost.ensureStarted()
+                prootHost.ensureStarted(onBoot = true)
                 prootHost.state.first { it.sessionActive }
                 Timber.i("Boot startup: AOS runtime requested")
             }

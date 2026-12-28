@@ -73,9 +73,9 @@ class HostState(
             servicePort.serviceState.collect { state ->
                 _snapshot.update {
                     if (state == PrivilegedServiceState.Connected) {
-                        it.copy(privilegedConnected = true)
+                        it.copy(connection = state)
                     } else {
-                        HostSnapshot()
+                        HostSnapshot(connection = state)
                     }
                 }
             }
@@ -111,7 +111,7 @@ class HostState(
             if (reachable) {
                 val recovered = probeFailures.recovered()
                 if (recovered > 0) Timber.d("bridge probe recovered after %d failures", recovered)
-                _snapshot.update { it.copy(bridgeReachable = true) }
+                _snapshot.update { it.copy(bridgeReachable = true, bridgeChecked = true) }
             } else {
                 if (probeFailures.failed(SystemClock.elapsedRealtime())) {
                     Timber.d("bridge probe failed (streak=%d): %s", probeFailures.failures,
@@ -120,7 +120,7 @@ class HostState(
                 // 挂机满负荷（ALAS 每帧 2.7MB 打 screencap）时单次 ping 超时是常态，
                 // 连续 BRIDGE_FAIL_THRESHOLD 次失败才判不可达，与 FGS「桥抖动不撤保活」对齐
                 if (probeFailures.failures >= BRIDGE_FAIL_THRESHOLD) {
-                    _snapshot.update { it.copy(bridgeReachable = false) }
+                    _snapshot.update { it.copy(bridgeReachable = false, bridgeChecked = it.privilegedConnected) }
                 }
             }
             reachable
@@ -142,7 +142,10 @@ class HostState(
                 servicePort.bind()
                 runCatching {
                     withTimeout(CONNECT_WAIT_MS) {
-                        servicePort.serviceState.first { it != PrivilegedServiceState.Connecting }
+                        servicePort.serviceState.first {
+                            it == PrivilegedServiceState.Connected || it == PrivilegedServiceState.Error ||
+                                it == PrivilegedServiceState.Died
+                        }
                     }
                 }
                 servicePort.serviceOrNull() ?: run {
@@ -150,24 +153,26 @@ class HostState(
                     return@withLock
                 }
             }
-            runCatching { service.setup(null, null, BuildConfig.DEBUG) }
-                .onFailure { Timber.w(it, "setup failed") }
-            // 只有后台（虚拟屏）模式；前台/主屏 PRIMARY 已移除
-            val displayMode = settings.runMode.value.displayMode
-            runCatching { service.setVirtualDisplayMode(displayMode) }
-                .onFailure { Timber.w(it, "setVirtualDisplayMode(%s) failed", displayMode) }
-            val displayId = runCatching { service.startVirtualDisplay() }
-                .getOrElse {
-                    Timber.e(it, "startVirtualDisplay failed")
-                    return@withLock
+            withContext(MaaDispatchers.IO) {
+                _snapshot.update { it.copy(displayFailed = false) }
+                runCatching { service.setup(null, null, BuildConfig.DEBUG) }
+                    .onFailure { Timber.w(it, "setup failed") }
+                val displayMode = settings.runMode.value.displayMode
+                runCatching { service.setVirtualDisplayMode(displayMode) }
+                    .onFailure { Timber.w(it, "setVirtualDisplayMode(%s) failed", displayMode) }
+                val displayId = runCatching { service.startVirtualDisplay() }
+                    .onFailure { Timber.e(it, "startVirtualDisplay failed") }
+                    .getOrDefault(DefaultDisplayConfig.DISPLAY_NONE)
+                if (servicePort.serviceOrNull() !== service) return@withContext
+                if (displayId == DefaultDisplayConfig.DISPLAY_NONE) {
+                    Timber.w("startVirtualDisplay returned DISPLAY_NONE")
+                    _snapshot.update { it.copy(displayFailed = true) }
+                    return@withContext
                 }
-            if (displayId == DefaultDisplayConfig.DISPLAY_NONE) {
-                Timber.w("startVirtualDisplay returned DISPLAY_NONE")
-                return@withLock
+                Timber.i("Environment started, displayId=%s", displayId)
+                _snapshot.update { it.copy(vdDisplayId = displayId) }
+                if (settings.runtimeGuardNotification.value) RunForegroundService.start(context)
             }
-            Timber.i("Environment started, displayId=%s", displayId)
-            _snapshot.update { it.copy(vdDisplayId = displayId) }
-            if (settings.runtimeGuardNotification.value) RunForegroundService.start(context)
         }
         // 建完屏（或本来就有屏）顺手刷一次桥态，UI 不必干等下个探测周期
         probeBridgeNow()
@@ -282,10 +287,13 @@ class HostState(
 }
 
 data class HostSnapshot(
-    val privilegedConnected: Boolean = false,
+    val connection: PrivilegedServiceState = PrivilegedServiceState.Disconnected,
     val bridgeReachable: Boolean = false,
     val vdDisplayId: Int = DefaultDisplayConfig.DISPLAY_NONE,
+    val displayFailed: Boolean = false,
+    val bridgeChecked: Boolean = false,
 ) {
+    val privilegedConnected: Boolean get() = connection == PrivilegedServiceState.Connected
     /** 环境整体活着：屏在且桥通；悬浮球与 FGS 的「活着」判据 */
     val environmentUp: Boolean
         get() = bridgeReachable && vdDisplayId != DefaultDisplayConfig.DISPLAY_NONE

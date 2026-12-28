@@ -4,7 +4,8 @@ import java.io.File
 import java.io.RandomAccessFile
 
 /** Independent steps, not a made-up overall percentage. */
-enum class StartupStep {
+enum class StartupStep(val host: Boolean = false) {
+    PRIVILEGED(true), DISPLAY(true), BRIDGE(true),
     RUNTIME, CLEANUP, RESTORE, OVERLAY, ENVIRONMENT, CONFIG, UPDATE, PATCHES, ARGUMENTS, SESSION, SERVICES,
 }
 
@@ -13,7 +14,7 @@ enum class StepStatus { WAITING, ACTIVE, DONE, WARNING, FAILED, SKIPPED }
 data class StartupStepState(val step: StartupStep, val status: StepStatus = StepStatus.WAITING)
 
 data class StartupChecklistState(
-    val steps: List<StartupStepState> = StartupStep.entries.map { StartupStepState(it) },
+    val steps: List<StartupStepState> = StartupStep.entries.filterNot { it.host }.map { StartupStepState(it) },
     val current: StartupStep? = null,
 ) {
     fun begin(step: StartupStep): StartupChecklistState = copy(

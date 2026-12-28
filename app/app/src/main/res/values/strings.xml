@@ -693,6 +693,9 @@
     <string name="startup_warning">警告，继续启动</string>
     <string name="startup_failed">失败</string>
     <string name="startup_skipped">已跳过</string>
+    <string name="startup_privileged">连接特权服务</string>
+    <string name="startup_display">创建虚拟屏</string>
+    <string name="startup_bridge">检查桥接连接</string>
     <string name="startup_runtime">检查运行环境</string>
     <string name="startup_cleanup">清理残留与网络准备</string>
     <string name="startup_restore">还原 ALAS 文件（首启稍慢）</string>
