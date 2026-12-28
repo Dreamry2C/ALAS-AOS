@@ -15,7 +15,7 @@ import tarfile
 
 GROUPS = (
     'linux-docs', 'build-tools', 'python-tests', 'foreign-u2',
-    'proj-data', 'perl-headers', 'apt-cache', 'u2-apks', 'stdlib-tests'
+    'proj-data', 'perl-headers', 'apt-cache', 'u2-apks', 'stdlib-tests', 'imageio-examples'
 )
 # Preset 8 uses a 32 MiB decoder dictionary; retain 6/7 for measured controls.
 DEFAULT_XZ_PRESET = 8
@@ -60,6 +60,10 @@ def removal_group(name):
         if marker not in parts:
             continue
         tail = parts[parts.index(marker) + 1:]
+        if len(tail) == 4 and tail[:3] == ('imageio', 'resources', 'images') and tail[3] in (
+                'astronaut.png', 'chelsea.png', 'chelsea.zip', 'cockatoo.mp4',
+                'newtonscradle.gif', 'realshort.mp4', 'stent.npz'):
+            return 'imageio-examples'
         if tail and tail[0] in ('numpy', 'scipy') and 'tests' in tail[1:]:
             return 'python-tests'
         if tail and tail[0] == 'uiautomator2cache' and 'cache' in tail:

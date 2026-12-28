@@ -42,6 +42,8 @@ class TrimRootfsTest(unittest.TestCase):
 
     def test_never_trims_alas_models_runtime_helpers_or_licenses(self):
         names = ['opt/alas/tests/case.py', 'opt/alas/bin/cnocr_models/model.params',
+                 'usr/bin/adb', 'usr/lib/android-sdk/platform-tools/adb',
+                 'usr/lib/python3/dist-packages/lz4/block/_block.cpython-312-aarch64-linux-gnu.so',
                  'usr/share/doc/libfoo/copyright', 'usr/share/doc/libfoo/LICENSE.gz',
                  'usr/lib/aarch64-linux-gnu/libblas.so', 'etc/ssl/certs/ca.pem',
                  'usr/share/zoneinfo/Asia/Shanghai', 'usr/share/fonts/font.ttf',
@@ -52,6 +54,15 @@ class TrimRootfsTest(unittest.TestCase):
         for name in names:
             with self.subTest(name=name):
                 self.assertIsNone(trim.removal_group(name))
+
+    def test_imageio_trim_only_removes_known_examples(self):
+        root = 'usr/local/lib/python3.12/dist-packages/imageio/'
+        for name in ('astronaut.png', 'chelsea.png', 'chelsea.zip', 'cockatoo.mp4',
+                     'newtonscradle.gif', 'realshort.mp4', 'stent.npz'):
+            self.assertEqual(trim.removal_group(root + 'resources/images/' + name), 'imageio-examples')
+        for name in ('resources/images/unknown.png', 'resources/images/LICENSE', 'plugins/pillow.py',
+                     'resources/astronaut.png', 'resources/images/nested/chelsea.png'):
+            self.assertIsNone(trim.removal_group(root + name))
 
     def test_roundtrip_preserves_bytes_metadata_links_and_source(self):
         src = self.archive([('opt/alas/code.py', b'original'),

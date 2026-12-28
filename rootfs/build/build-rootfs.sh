@@ -291,6 +291,9 @@ install -D -m 0755 "$ASSETS/seeds/alasaos_restore.sh" "$ROOTFS_DIR/opt/alas/seed
 # 符号表但保留动态导出符号（mxnet 靠动态符号加载，安全）。site-packages 内是符号链接，取真实文件。
 MXNET_SO="$(find "$ROOTFS_DIR" -xdev -type f -name libmxnet.so | head -1)"
 if [[ "$ROOTFS_ARCH" == arm64 ]]; then
+# 用目标架构的 strip，仅移除调试信息，保留扩展和动态符号。
+chroot_run find "$PY_PURELIB/PIL" "$PY_PURELIB/yaml" \
+  -maxdepth 1 -type f -name '*.so' -exec strip --strip-debug {} +
 if [[ -n "$MXNET_SO" ]]; then
   before=$(stat -c %s "$MXNET_SO")
   chroot_run strip --strip-unneeded "${MXNET_SO#"$ROOTFS_DIR"}"
