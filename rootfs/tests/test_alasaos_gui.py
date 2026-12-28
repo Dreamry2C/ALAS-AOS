@@ -219,7 +219,7 @@ class GuiBootstrapTests(unittest.TestCase):
             finally:
                 os.chdir(old_cwd)
 
-    def test_config_updater_hooks_restore_empty_serial_and_coerce_methods(self):
+    def test_config_updater_hooks_restore_empty_serial_and_preserve_methods(self):
         import importlib.util
         import types
 
@@ -266,7 +266,7 @@ class GuiBootstrapTests(unittest.TestCase):
             self.assertEqual(written[1][1]['Alas']['Emulator']['Serial'], 'alasaos')
             self.assertEqual(written[2][1]['Alas']['Emulator']['Serial'], 'alasaos-custom')
 
-            # config_update coerces legacy ScreenshotMethod / ControlMethod to alasaos
+            # Clearing the serial must not reset either selected method.
             updated = updater.config_update({
                 'Alas': {'Emulator': {
                     'Serial': '',
@@ -275,8 +275,20 @@ class GuiBootstrapTests(unittest.TestCase):
                 }}
             })
             self.assertEqual(updated['Alas']['Emulator']['Serial'], 'alasaos')
-            self.assertEqual(updated['Alas']['Emulator']['ScreenshotMethod'], 'alasaos')
-            self.assertEqual(updated['Alas']['Emulator']['ControlMethod'], 'alasaos')
+            self.assertEqual(updated['Alas']['Emulator']['ScreenshotMethod'], 'auto')
+            self.assertEqual(updated['Alas']['Emulator']['ControlMethod'], 'MaaTouch')
+
+            custom = {
+                'Serial': '127.0.0.1:5666',
+                'ScreenshotMethod': 'DroidCast_raw',
+                'ControlMethod': 'ADB',
+            }
+            for key, value in custom.items():
+                self.assertEqual(list(updater.save_callback(f'Alas.Emulator.{key}', value)), [])
+            FakeConfigUpdater.write_file('alas', {'Alas': {'Emulator': custom.copy()}})
+            self.assertEqual(written[-1][1]['Alas']['Emulator'], custom)
+            reloaded = updater.config_update(written[-1][1])
+            self.assertEqual(reloaded['Alas']['Emulator'], custom)
 
             # save_callback yields alasaos when Serial is cleared or whitespace
             self.assertEqual(

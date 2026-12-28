@@ -10,7 +10,7 @@
 # 步骤：
 #   1) python -m module.config.config_updater  → menu/args/config_generated/i18n/template
 #   2) args.json: Alas.Emulator.Serial 默认值设 'alasaos'，
-#      ScreenshotMethod / ControlMethod 仅保留 'alasaos' 并设为默认
+#      ScreenshotMethod / ControlMethod 在上游选项前补 'alasaos' 并设为默认
 #   3) config/template.json: 同上三项默认值设 'alasaos'
 #   4) module/config/i18n/*.json: 更新 Serial/ScreenshotMethod/ControlMethod 文案与显示名，
 #      清空 ScreenshotDedithering.help（「在手机上运行时开启」提示不再适用）
@@ -77,7 +77,7 @@ def patch_emulator_metadata(base_dir):
     template_path = os.path.join(base_dir, 'config', 'template.json')
     i18n_dir = os.path.join(base_dir, 'module', 'config', 'i18n')
 
-    # 1) args.json: Serial 默认 'alasaos'，截图/控制方案仅保留 'alasaos' 并设为默认
+    # 1) args.json: 默认使用 AOS 桥，保留上游生成的截图和控制方案
     args = _load_json(args_path)
     patched = []
     emu = args.get('Alas', {}).get('Emulator')
@@ -92,8 +92,10 @@ def patch_emulator_metadata(base_dir):
                 print(f'regen_args: WARN {task}.{group}.{arg} missing in args.json', flush=True)
                 continue
             changed = False
-            if node.get('option') != [ALASAOS_VALUE]:
-                node['option'] = [ALASAOS_VALUE]
+            options = node.get('option') or []
+            bridge_first = [ALASAOS_VALUE] + [opt for opt in options if opt != ALASAOS_VALUE]
+            if options != bridge_first:
+                node['option'] = bridge_first
                 changed = True
             if node.get('value') != ALASAOS_VALUE:
                 node['value'] = ALASAOS_VALUE

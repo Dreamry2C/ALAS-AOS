@@ -47,14 +47,14 @@ class StartupPythonTests(unittest.TestCase):
             'args={"Alas":{"Emulator":{\n'
             '  "Serial":{"type":"input","value":"auto"},\n'
             '  "ScreenshotMethod":{"type":"select","value":"auto","option":["auto","ADB","DroidCast_raw"]},\n'
-            '  "ControlMethod":{"type":"select","value":"MaaTouch","option":["ADB","MaaTouch"]},\n'
+            '  "ControlMethod":{"type":"select","value":"MaaTouch","option":["ADB","alasaos","MaaTouch"]},\n'
             '}}}\n'
             'Path("module/config/argument").mkdir(exist_ok=True)\n'
             'Path("module/config/argument/args.json").write_text(json.dumps(args))\n'
             'Path("module/config/i18n").mkdir(exist_ok=True)\n'
             'Path("module/config/i18n/zh-CN.json").write_text(json.dumps({"Emulator":{\n'
             '  "Serial":{"name":"模拟器 Serial","help":"old serial"},\n'
-            '  "ScreenshotMethod":{"name":"截图","help":"old shot"},\n'
+            '  "ScreenshotMethod":{"name":"截图","help":"old shot","ADB":"ADB 截图"},\n'
             '  "ControlMethod":{"name":"控制","help":"old ctrl"},\n'
             '  "ScreenshotDedithering":{"name":"去抖","help":"在手机上运行时开启"}\n'
             '}}))\n'
@@ -63,7 +63,7 @@ class StartupPythonTests(unittest.TestCase):
             '  "ScreenshotMethod":{"name":"Shot","help":"old shot"},\n'
             '  "ControlMethod":{"name":"Ctrl","help":"old ctrl"},\n'
             '  "ScreenshotDedithering":{"name":"Dedither","help":"Enable when running Alas on phones"}\n'
-            '}}))\n')
+            '}}))\n', encoding='utf-8')
         subprocess.run([sys.executable, '-S', str(seeds / 'regen_args.py')],
                        env=self.env, check=True, capture_output=True, timeout=15)
         args = json.loads((module / 'argument/args.json').read_text(encoding='utf-8'))
@@ -73,8 +73,12 @@ class StartupPythonTests(unittest.TestCase):
 
         self.assertEqual(args['Alas']['Emulator']['Serial']['value'], 'alasaos')
         self.assertEqual(tmpl['Alas']['Emulator']['Serial'], 'alasaos')
-        for name in ('ScreenshotMethod', 'ControlMethod'):
-            self.assertEqual(args['Alas']['Emulator'][name]['option'], ['alasaos'])
+        self.assertEqual(zh['Emulator']['ScreenshotMethod']['ADB'], 'ADB 截图')
+        for name, options in (
+            ('ScreenshotMethod', ['alasaos', 'auto', 'ADB', 'DroidCast_raw']),
+            ('ControlMethod', ['alasaos', 'ADB', 'MaaTouch']),
+        ):
+            self.assertEqual(args['Alas']['Emulator'][name]['option'], options)
             self.assertEqual(args['Alas']['Emulator'][name]['value'], 'alasaos')
             self.assertEqual(tmpl['Alas']['Emulator'][name], 'alasaos')
             self.assertEqual(zh['Emulator'][name]['alasaos'], 'ALAS-AOS 桥')
@@ -85,6 +89,9 @@ class StartupPythonTests(unittest.TestCase):
         self.assertIn('alasaos', en['Emulator']['Serial']['help'])
         self.assertEqual(zh['Emulator']['ScreenshotDedithering']['help'], '')
         self.assertEqual(en['Emulator']['ScreenshotDedithering']['help'], '')
+
+        from rootfs.seeds.regen_args import patch_emulator_metadata
+        self.assertEqual(patch_emulator_metadata(self.root), ([], False, []))
 
     @unittest.skipUnless(os.name == 'posix', 'The wrapper uses Linux fcntl and process groups')
     def test_fast_wrapper_still_starts_gui_with_normal_site_initialization(self):
