@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemGestures
@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,6 +72,11 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.constant.DefaultDisplayConfig
 import com.aliothmoon.maafw.theme.MaaDesignTokens
+import com.aliothmoon.maafw.ui.components.DOCK_HIDE_DELAY_MS
+import com.aliothmoon.maafw.ui.components.DockIcon
+import com.aliothmoon.maafw.ui.components.EdgeDock as PreviewExitDock
+import com.aliothmoon.maafw.ui.components.gestureGuardPx
+import com.aliothmoon.maafw.ui.components.nearestDock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -286,6 +290,7 @@ private fun PreviewExitButton(onExit: () -> Unit) {
     val layoutDirection = LocalLayoutDirection.current
     val gestures = WindowInsets.systemGestures
     val mandatoryGestures = WindowInsets.mandatorySystemGestures
+    val guard = remember(context, density) { gestureGuardPx(context).toFloat() }
 
     fun savePosition() {
         preferences.edit().putFloat("exit_x", fraction.x).putFloat("exit_y", fraction.y)
@@ -294,10 +299,9 @@ private fun PreviewExitButton(onExit: () -> Unit) {
 
     LaunchedEffect(dock, pressed, dragging, autoHideDock) {
         if (dock == PreviewExitDock.NONE && !pressed && !dragging && autoHideDock != PreviewExitDock.NONE) {
-            delay(3_000L)
+            delay(DOCK_HIDE_DELAY_MS)
             dock = autoHideDock
             autoHideDock = PreviewExitDock.NONE
-            savePosition()
         }
     }
 
@@ -305,7 +309,6 @@ private fun PreviewExitButton(onExit: () -> Unit) {
         if (dock != PreviewExitDock.NONE) {
             autoHideDock = dock
             dock = PreviewExitDock.NONE
-            savePosition()
         } else {
             currentExit()
         }
@@ -319,29 +322,28 @@ private fun PreviewExitButton(onExit: () -> Unit) {
                 (maxHeight - 30.dp).toPx().coerceAtLeast(0f))
         }
         val threshold = with(density) { 32.dp.toPx() }
-        val revealMargin = with(density) { 32.dp.toPx() }
         val safeStart = Offset(
-            maxOf(revealMargin, gestures.getLeft(density, layoutDirection).toFloat(),
+            maxOf(guard, gestures.getLeft(density, layoutDirection).toFloat(),
                 mandatoryGestures.getLeft(density, layoutDirection).toFloat()).coerceAtMost(range.x / 2f),
-            maxOf(revealMargin, gestures.getTop(density).toFloat(),
+            maxOf(gestures.getTop(density).toFloat(),
                 mandatoryGestures.getTop(density).toFloat()).coerceAtMost(range.y / 2f),
         )
         val safeEnd = Offset(
-            maxOf(revealMargin, gestures.getRight(density, layoutDirection).toFloat(),
+            maxOf(guard, gestures.getRight(density, layoutDirection).toFloat(),
                 mandatoryGestures.getRight(density, layoutDirection).toFloat()).coerceAtMost(range.x / 2f),
-            maxOf(revealMargin, gestures.getBottom(density).toFloat(),
+            maxOf(guard, gestures.getBottom(density).toFloat(),
                 mandatoryGestures.getBottom(density).toFloat()).coerceAtMost(range.y / 2f),
         )
         val hidden = diameter / 2f
         Box(
             Modifier
-                .offset {
+                .absoluteOffset {
                     val position = previewExitVisibleOffset(fraction, range, dock, hidden, safeStart, safeEnd)
                     IntOffset(position.x.roundToInt(), position.y.roundToInt())
                 }
                 .size(30.dp)
                 .drawWithContent {
-                    // Hide half at the touchable edge, not beneath an OEM gesture window.
+                    // Clip the hidden half even when the preview has padding.
                     clipRect(
                         left = if (dock == PreviewExitDock.LEFT) size.width / 2f else 0f,
                         top = if (dock == PreviewExitDock.TOP) size.height / 2f else 0f,
@@ -384,7 +386,6 @@ private fun PreviewExitButton(onExit: () -> Unit) {
                         if (revealedOnPress) {
                             autoHideDock = dock
                             dock = PreviewExitDock.NONE
-                            savePosition()
                         }
                         var motion = Offset.Zero
                         var movingPosition = previewExitVisibleOffset(fraction, range, dock, hidden, safeStart, safeEnd)
@@ -423,14 +424,8 @@ private fun PreviewExitButton(onExit: () -> Unit) {
                             }
                             if (released) {
                                 if (dragging) {
-                                    dock = previewExitDock(fraction, range, threshold)
-                                    fraction = when (dock) {
-                                        PreviewExitDock.LEFT -> fraction.copy(x = 0f)
-                                        PreviewExitDock.RIGHT -> fraction.copy(x = 1f)
-                                        PreviewExitDock.TOP -> fraction.copy(y = 0f)
-                                        PreviewExitDock.BOTTOM -> fraction.copy(y = 1f)
-                                        PreviewExitDock.NONE -> fraction
-                                    }
+                                    dock = nearestDock(fraction, range, threshold)
+                                    fraction = dock.snap(fraction)
                                     savePosition()
                                 } else if (!revealedOnPress) {
                                     activate()
@@ -444,27 +439,9 @@ private fun PreviewExitButton(onExit: () -> Unit) {
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Outlined.Close, contentDescription = null,
-                tint = Color.White.copy(alpha = if (dragging) 1f else 0.5f),
-                modifier = Modifier.size(16.dp))
+            DockIcon(dock, Icons.Outlined.Close, Color.White.copy(alpha = if (dragging) 1f else 0.5f), 16.dp)
         }
     }
-}
-
-internal enum class PreviewExitDock { NONE, LEFT, RIGHT, TOP, BOTTOM }
-
-/** Only nearby edges dock. At a corner use the closest edge, so one half stays visible. */
-internal fun previewExitDock(fraction: Offset, range: Offset, threshold: Float): PreviewExitDock {
-    val distances = listOf(
-        PreviewExitDock.LEFT to fraction.x * range.x,
-        PreviewExitDock.RIGHT to (1f - fraction.x) * range.x,
-        PreviewExitDock.TOP to fraction.y * range.y,
-        PreviewExitDock.BOTTOM to (1f - fraction.y) * range.y,
-    ).filter { (edge, _) ->
-        if (edge == PreviewExitDock.LEFT || edge == PreviewExitDock.RIGHT) range.x > 0f else range.y > 0f
-    }
-    return distances.minByOrNull { it.second }?.takeIf { it.second <= threshold }?.first
-        ?: PreviewExitDock.NONE
 }
 
 internal fun previewExitOffset(fraction: Offset, range: Offset, dock: PreviewExitDock, hidden: Float): Offset =
@@ -476,7 +453,7 @@ internal fun previewExitOffset(fraction: Offset, range: Offset, dock: PreviewExi
         PreviewExitDock.NONE -> Offset.Zero
     }
 
-/** Both expanded controls and the visible docked half must avoid OS-owned touch strips. */
+/** Keep the tab flush with its edge; move the full button clear of system gestures. */
 internal fun previewExitVisibleOffset(
     fraction: Offset, range: Offset, dock: PreviewExitDock, hidden: Float,
     safeStart: Offset, safeEnd: Offset,
@@ -486,13 +463,8 @@ internal fun previewExitVisibleOffset(
         position.x.coerceIn(safeStart.x, range.x - safeEnd.x),
         position.y.coerceIn(safeStart.y, range.y - safeEnd.y),
     )
-    return when (dock) {
-        PreviewExitDock.LEFT -> safePosition.copy(x = safeStart.x - hidden)
-        PreviewExitDock.RIGHT -> safePosition.copy(x = range.x - safeEnd.x + hidden)
-        PreviewExitDock.TOP -> safePosition.copy(y = safeStart.y - hidden)
-        PreviewExitDock.BOTTOM -> safePosition.copy(y = range.y - safeEnd.y + hidden)
-        PreviewExitDock.NONE -> safePosition
-    }
+    val half = Offset(hidden, hidden)
+    return dock.anchor(safePosition, -half, range + half)
 }
 
 internal fun previewExitHit(position: Offset, size: Offset, dock: PreviewExitDock): Boolean {

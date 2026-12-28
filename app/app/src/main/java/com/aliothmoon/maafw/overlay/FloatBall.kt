@@ -1,98 +1,37 @@
 package com.aliothmoon.maafw.overlay
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.theme.MaaDesignTokens
 import com.aliothmoon.maafw.theme.MaaTheme
+import com.aliothmoon.maafw.ui.components.DockIcon
+import com.aliothmoon.maafw.ui.components.EdgeDock
 
-/**
- * 常驻悬浮球：环境活着期间的唯一入口
- *
- * 尺寸压到 32dp：它盖在其他应用画面上，再大就开始碍事了
- * 环境活着时做呼吸动画（仅绘制阶段读透明度，避免 60 FPS 无谓重组）
- */
+/** The window owns the hit area and gestures, including the half-visible state. */
 @Composable
-fun FloatBall(
-    running: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = MaaTheme.palette
-    val target = if (running) palette.success.content else MaterialTheme.colorScheme.primary
-    val color by animateColorAsState(target.copy(alpha = 0.85f), tween(300))
-
-    val breathingState = if (running) {
-        rememberInfiniteTransition(label = "float_ball_breathing").animateFloat(
-            initialValue = 1f,
-            targetValue = 0.6f,
-            animationSpec = infiniteRepeatable(tween(800, easing = LinearEasing), RepeatMode.Reverse),
-            label = "float_ball_alpha",
-        )
-    } else {
-        null
-    }
-
-    val description = stringResource(
-        if (running) R.string.overlay_ball_running else R.string.overlay_ball_idle,
-    )
-
+internal fun FloatBall(edge: EdgeDock) {
     Surface(
-        onClick = onClick,
-        modifier = modifier
-            .size(BALL_SIZE)
+        modifier = Modifier.fillMaxSize()
             .clip(CircleShape)
-            .border(MaaDesignTokens.Separator.thickness, Color.White.copy(alpha = 0.15f), CircleShape)
-            .then(
-                if (breathingState != null) {
-                    Modifier.graphicsLayer { alpha = breathingState.value }
-                } else {
-                    Modifier
-                },
-            )
-            .semantics { contentDescription = description },
+            .border(MaaDesignTokens.Separator.thickness, Color.White.copy(alpha = 0.15f), CircleShape),
         shape = CircleShape,
-        color = color,
+        color = MaaTheme.palette.success.content.copy(alpha = 0.78f),
         // 球盖在其他应用上需要体量感；不跟 Semi 卡片的 0 elevation
         shadowElevation = 1.dp,
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = if (running) Icons.Outlined.PlayArrow else Icons.Outlined.Check,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(MaaDesignTokens.IconSize.sm),
-            )
+            DockIcon(edge, Icons.Outlined.PlayArrow, Color.White, MaaDesignTokens.IconSize.sm)
         }
     }
 }
-
-/** 悬浮球的直径；它盖在别人画面上，属一次性视觉尺寸，不进 Spacing */
-private val BALL_SIZE = 32.dp

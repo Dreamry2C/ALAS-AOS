@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.provider.Settings
+import android.view.View
 import android.view.ViewGroup
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,10 +60,14 @@ class OverlayController(
     private val isPanelLocked = MutableStateFlow(true)
 
     private var currentMode: OverlayControlMode = OverlayControlMode.FLOAT_BALL
+    private val ball: FloatBallWindow by lazy {
+        FloatBallWindow(context, createBallView(), ::onBallClick).apply { attachOwners() }
+    }
     private var panelLayout: Pair<Int, Int>? = null
 
     private val configCallback = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
+            if (ball.shown) ball.resize()
             val next = calculatePanelLayout(newConfig)
             if (next == panelLayout) return
             panelLayout = next
@@ -131,18 +136,6 @@ class OverlayController(
                 })
             }
         }
-        if (!FloatingX.isInstalled(BALL_TAG)) {
-            FloatingX.install {
-                enableComposeSupport()
-                setContext(context)
-                setTag(BALL_TAG)
-                setScopeType(FxScopeType.SYSTEM)
-                setLayoutView(createBallView())
-                setEnableEdgeAdsorption(true)
-                setGravity(FxGravity.RIGHT_OR_CENTER)
-                setEnableAnimation(true)
-            }
-        }
         Timber.d("Control overlay attached")
     }
 
@@ -178,14 +171,17 @@ class OverlayController(
         setContent {
             val themeStyle by appSettings.themeStyle.collectAsState()
             MaaFwTheme(themeStyle = themeStyle) {
-                val snapshot by hostState.snapshot.collectAsState()
-                FloatBall(running = snapshot.environmentUp, onClick = ::onBallClick)
+                FloatBall(ball.visibleDock)
             }
         }
     }
 
     private fun newComposeView(): ComposeView = ComposeView(context).apply {
         setBackgroundColor(Color.TRANSPARENT)
+        attachOwners()
+    }
+
+    private fun View.attachOwners() {
         setViewTreeLifecycleOwner(viewModelOwner)
         setViewTreeViewModelStoreOwner(viewModelOwner)
         setViewTreeSavedStateRegistryOwner(viewModelOwner)
@@ -235,9 +231,19 @@ class OverlayController(
         viewModelOwner.stop()
     }
 
-    private fun showBall() = FloatingX.controlOrNull(BALL_TAG)?.show()
+    private fun showBall() {
+        if (Settings.canDrawOverlays(context)) {
+            viewModelOwner.start()
+            ball.show()
+        }
+    }
 
-    private fun hideBall() = FloatingX.controlOrNull(BALL_TAG)?.hide()
+    private fun hideBall() {
+        if (ball.shown) {
+            ball.hide()
+            viewModelOwner.stop()
+        }
+    }
 
     private fun togglePanel() {
         if (FloatingX.controlOrNull(PANEL_TAG)?.isShow() == true) hidePanel() else showPanel()
@@ -279,6 +285,5 @@ class OverlayController(
 
     private companion object {
         const val PANEL_TAG = "maafw_overlay_panel"
-        const val BALL_TAG = "maafw_overlay_ball"
     }
 }
