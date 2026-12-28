@@ -186,6 +186,10 @@
     <string name="host_state_display_none">未创建</string>
     <string name="settings_overlay_mode">悬浮窗模式</string>
     <string name="settings_overlay_mode_ball">悬浮球模式</string>
+    <string name="settings_ball_permission">悬浮球</string>
+    <string name="settings_ball_allowed">已允许在其他应用上层显示</string>
+    <string name="settings_ball_denied">未允许在其他应用上层显示</string>
+    <string name="settings_open_failed">无法打开系统设置</string>
     <string name="settings_overlay_mode_accessibility">快捷键模式</string>
     <string name="settings_overlay_mode_hint_ball">点击悬浮球切换面板</string>
     <string name="settings_overlay_mode_hint_accessibility">音量上下键同时按切换面板，需要无障碍服务</string>

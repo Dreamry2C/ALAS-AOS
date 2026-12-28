@@ -5,8 +5,7 @@ package com.aliothmoon.maafw.constant
  *
  * 位值只增不改，与 AIDL 的 transaction id 同理：app 升级后旧特权进程可能仍存活
  *
- * 集合对齐 MaaMeow 的 PERM_ALL：特权进程上线即把全集代授一遍，不再按运行模式挑——
- * 用不上的位代授是空操作，少授反而会在用户切模式时漏掉某一项
+ * 悬浮窗权限由用户在系统设置中管理，重连不能覆盖用户的选择。
  */
 object PrivilegedGrant {
     const val NOTIFICATION = 1 shl 0
@@ -28,6 +27,5 @@ object PrivilegedGrant {
     /** 存储访问（OP_MANAGE_EXTERNAL_STORAGE；旧版回退读写外部存储） */
     const val STORAGE = 1 shl 5
 
-    /** 全集；特权进程上线即全代授，对齐 MaaMeow */
-    const val ALL = NOTIFICATION or BATTERY or BACKGROUND or OVERLAY or ACCESSIBILITY or STORAGE
+    const val AUTOMATIC = NOTIFICATION or BATTERY or BACKGROUND or ACCESSIBILITY or STORAGE
 }

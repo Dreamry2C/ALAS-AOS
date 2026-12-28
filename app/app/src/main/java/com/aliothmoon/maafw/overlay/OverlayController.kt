@@ -5,6 +5,7 @@ import android.content.ComponentCallbacks
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.provider.Settings
 import android.view.ViewGroup
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -15,6 +16,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.aliothmoon.maafw.MainActivity
 import com.aliothmoon.maafw.domain.OverlayControlMode
 import com.aliothmoon.maafw.overlay.border.BorderOverlayManager
+import com.aliothmoon.maafw.privileged.PermissionGateway
 import com.aliothmoon.maafw.proot.AlasRunController
 import com.aliothmoon.maafw.service.AccessibilityHelperService
 import com.aliothmoon.maafw.service.HostState
@@ -28,9 +30,10 @@ import com.petterp.floatingx.compose.enableComposeSupport
 import com.petterp.floatingx.listener.IKeyBackListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -45,6 +48,7 @@ class OverlayController(
     private val context: Application,
     private val hostState: HostState,
     private val appSettings: AppSettingsGateway,
+    private val permissions: PermissionGateway,
     val borderOverlayManager: BorderOverlayManager,
     private val viewModelOwner: OverlayViewModelOwner,
     private val alasController: AlasRunController,
@@ -55,7 +59,6 @@ class OverlayController(
     private val isPanelLocked = MutableStateFlow(true)
 
     private var currentMode: OverlayControlMode = OverlayControlMode.FLOAT_BALL
-    private var hostJob: Job? = null
     private var panelLayout: Pair<Int, Int>? = null
 
     private val configCallback = object : ComponentCallbacks {
@@ -74,28 +77,22 @@ class OverlayController(
         context.registerComponentCallbacks(configCallback)
         install()
         configCallback.onConfigurationChanged(context.resources.configuration)
-        observeHost()
         scope.launch {
-            appSettings.overlayControlMode.collect { applyMode(it) }
-        }
-    }
-
-    // ── 环境态 ──
-
-    private fun observeHost() {
-        if (hostJob != null) return
-        hostJob = scope.launch {
-            var wasUp = hostState.snapshot.value.environmentUp
-            hostState.snapshot.collect { snapshot ->
-                val up = snapshot.environmentUp
-                if (up == wasUp) return@collect
-                wasUp = up
-                // 面板在屏时球不复活：球只是面板的入口，入口开着就不需要第二个入口
-                if (up) {
-                    if (FloatingX.controlOrNull(PANEL_TAG)?.isShow() != true) showControl()
-                } else {
+            combine(hostState.snapshot, appSettings.overlayControlMode, permissions.systemPermissions) { host, mode, grants ->
+                Triple(host.environmentUp, mode, grants.overlay)
+            }.distinctUntilChanged().collect { (up, mode, allowed) ->
+                if (!allowed || !up || currentMode != mode) {
                     hideControl()
+                    unregisterVolumeKeyListener()
                 }
+                currentMode = mode
+                if (!allowed) {
+                    hidePanel()
+                    return@collect
+                }
+                if (!up) return@collect
+                if (mode == OverlayControlMode.ACCESSIBILITY) registerVolumeKeyListener()
+                if (FloatingX.controlOrNull(PANEL_TAG)?.isShow() != true) showControl()
             }
         }
     }
@@ -228,6 +225,7 @@ class OverlayController(
     // ── 显隐 ──
 
     private fun showPanel() {
+        if (!Settings.canDrawOverlays(context)) return
         viewModelOwner.start()
         FloatingX.controlOrNull(PANEL_TAG)?.show()
     }
@@ -243,28 +241,6 @@ class OverlayController(
 
     private fun togglePanel() {
         if (FloatingX.controlOrNull(PANEL_TAG)?.isShow() == true) hidePanel() else showPanel()
-    }
-
-    private suspend fun applyMode(mode: OverlayControlMode) {
-        if (currentMode == mode) return
-        Timber.d("Control overlay mode $currentMode -> $mode")
-        when (currentMode) {
-            OverlayControlMode.ACCESSIBILITY -> borderOverlayManager.hide()
-            OverlayControlMode.FLOAT_BALL -> hideBall()
-        }
-        currentMode = mode
-        if (!hostState.snapshot.value.environmentUp) return
-        when (mode) {
-            OverlayControlMode.ACCESSIBILITY -> {
-                registerVolumeKeyListener()
-                borderOverlayManager.show()
-            }
-
-            OverlayControlMode.FLOAT_BALL -> {
-                unregisterVolumeKeyListener()
-                showBall()
-            }
-        }
     }
 
     private fun registerVolumeKeyListener() {
@@ -298,7 +274,7 @@ class OverlayController(
         )
         // 尺寸变了必须换视图：FloatingX 不会因为 layoutParams 改了就重新测量已挂载的那份
         control.updateView(createPanelView())
-        if (wasShowing) control.show()
+        if (wasShowing) showPanel()
     }
 
     private companion object {

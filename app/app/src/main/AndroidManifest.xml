@@ -22,13 +22,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
-    <!--
-      前台模式的控制层：屏幕让给了目标应用，没有悬浮球或音量键就没法停任务
-      两项都由特权进程代授（AppOps / Settings.Secure），用户不必逐个去系统页点
-    -->
+    <!-- 悬浮球与操作面板由系统“显示在其他应用上层”权限控制。 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!-- 存储访问：与上面两项一样由特权进程代授，对齐 MaaMeow -->
+    <!-- 存储访问由特权进程代授 -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission

@@ -14,7 +14,7 @@ import kotlin.coroutines.resume
 /**
  * 首页权限卡展示的系统权限
  *
- * 特权进程上线即代授全集；这几项是特权进程没起来时给用户手点的兜底。
+ * 悬浮窗由用户在系统设置中操作，其他权限可在特权进程未连接时手动申请。
  * app 进程一死，特权进程的看门狗就自杀并释放虚拟屏——实测 MIUI 的
  * `ProcessManager: SwipeUpClean` 会按 Adj=905 直接 force-stop
  */

@@ -190,6 +190,10 @@
     <string name="host_state_display_none">not created</string>
     <string name="settings_overlay_mode">Overlay mode</string>
     <string name="settings_overlay_mode_ball">Floating ball mode</string>
+    <string name="settings_ball_permission">Floating ball</string>
+    <string name="settings_ball_allowed">Allowed to display over other apps</string>
+    <string name="settings_ball_denied">Not allowed to display over other apps</string>
+    <string name="settings_open_failed">Unable to open system settings</string>
     <string name="settings_overlay_mode_accessibility">Shortcut mode</string>
     <string name="settings_overlay_mode_hint_ball">Tap the floating ball to toggle the panel</string>
     <string name="settings_overlay_mode_hint_accessibility">Press volume up + down together to toggle the panel; an accessibility service is required</string>

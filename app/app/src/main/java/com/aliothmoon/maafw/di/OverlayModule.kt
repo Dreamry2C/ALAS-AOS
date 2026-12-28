@@ -15,6 +15,7 @@ val overlayModule = module {
             context = androidContext() as android.app.Application,
             hostState = get(),
             appSettings = get(),
+            permissions = get(),
             borderOverlayManager = get(),
             viewModelOwner = get(),
             alasController = get(),

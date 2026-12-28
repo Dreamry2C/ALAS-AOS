@@ -1,5 +1,9 @@
 package com.aliothmoon.maafw.ui.settings
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -390,6 +394,8 @@ private fun LogCard(
 @Composable
 private fun OtherCard(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit) {
     val appSettings = koinInject<AppSettingsGateway>()
+    val context = LocalContext.current
+    val permissions by koinInject<PermissionManager>().systemPermissions.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var showRecognitionDialog by remember { mutableStateOf(false) }
     if (showRecognitionDialog) {
@@ -415,6 +421,16 @@ private fun OtherCard(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit
             stringResource(R.string.settings_low_precision_recognition_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        MaaNavigationRow(
+            label = stringResource(R.string.settings_ball_permission),
+            description = stringResource(if (permissions.overlay) R.string.settings_ball_allowed else R.string.settings_ball_denied),
+            onClick = {
+                val app = Uri.fromParts("package", context.packageName, null)
+                runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, app)) }
+                    .recoverCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)) }
+                    .onFailure { Toast.makeText(context, R.string.settings_open_failed, Toast.LENGTH_SHORT).show() }
+            },
         )
         MaaLabeledControlRow(
             label = stringResource(R.string.settings_alas_error_notifications),

@@ -1,8 +1,10 @@
 package com.aliothmoon.maafw.privileged
 import com.aliothmoon.maafw.MaaDispatchers
 
+import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -41,8 +43,7 @@ import kotlin.time.Duration.Companion.milliseconds
 /**
  * 提权授权的唯一入口：状态汇总、发起授权、切后端
  *
- * 代授集合固定为 [PrivilegedGrant.ALL] 全集，不按运行模式挑：用不上的位代授是空操作，
- * 少授反而会在用户切模式时漏掉某一项
+ * 连接时只申请 [PrivilegedGrant.AUTOMATIC]，不改变系统悬浮窗设置。
  *
  * [RemoteAccessPort] 只汇总两个后端的可用性，不感知持久化；
  * 后端存在哪、什么时候刷新、授权后要不要绑定，都由这一层决定
@@ -120,6 +121,16 @@ class PermissionManager(
 
     init {
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
+        // Application-scoped, like this manager. onResume also refreshes on OEMs
+        // that do not dispatch AppOps callbacks while the app is in the background.
+        runCatching {
+            appContext.getSystemService(AppOpsManager::class.java).startWatchingMode(
+                AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, appContext.packageName,
+            ) { _, _ ->
+                val allowed = Settings.canDrawOverlays(appContext)
+                _systemPermissions.update { it.copy(overlay = allowed) }
+            }
+        }.onFailure { Timber.w(it, "Cannot observe overlay permission") }
         // drop(1)：首值是启动时的当前后端，不该被当成"用户切了后端"而去解绑
         scope.launch {
             appSettings.startupBackend.drop(1).distinctUntilChanged().collect {
@@ -140,7 +151,7 @@ class PermissionManager(
         }
         // 特权进程一上线就代授，省掉用户逐个点系统页
         scope.launch {
-            serviceConnected.filter { it }.collect { grantViaPrivileged(PrivilegedGrant.ALL) }
+            serviceConnected.filter { it }.collect { grantViaPrivileged(PrivilegedGrant.AUTOMATIC) }
         }
     }
 
@@ -161,6 +172,7 @@ class PermissionManager(
      * 只认那一位授没授成——全集代授里别的位失败与这次点击无关
      */
     override suspend fun quickGrant(permission: SystemPermission): Boolean {
+        if (permission == SystemPermission.Overlay) return false
         val bit = permission.grantBit
         val granted = grantViaPrivileged(bit) ?: return false
         return granted and bit != 0
@@ -172,7 +184,7 @@ class PermissionManager(
      * 这是保活权限的主路径，首页那几个手点入口只是特权进程没起来时的兜底。
      * 走 shell/root 身份直接改 AppOps 与 deviceidle 白名单，用户看不到任何系统弹窗
      *
-     * [requested] 上线那次是 [PrivilegedGrant.ALL] 全集（对齐 MaaMeow，不按运行模式挑），
+     * [requested] 上线时为 [PrivilegedGrant.AUTOMATIC]，
      * [quickGrant] 传单个位
      */
     private suspend fun grantViaPrivileged(requested: Int): Int? {
@@ -203,7 +215,7 @@ class PermissionManager(
             appContext,
             SystemPermission.BatteryWhitelist,
         ),
-        overlay = SystemPermissionRequester.isGranted(appContext, SystemPermission.Overlay),
+        overlay = Settings.canDrawOverlays(appContext),
         storage = SystemPermissionRequester.isGranted(appContext, SystemPermission.Storage),
         accessibility = SystemPermissionRequester.isGranted(appContext, SystemPermission.Accessibility),
     )
